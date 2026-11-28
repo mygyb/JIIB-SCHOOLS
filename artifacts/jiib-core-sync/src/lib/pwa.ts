@@ -96,7 +96,7 @@ export function installGuide(): InstallGuide {
 }
 
 /** Pages of the public website. Visitors there are never shown the update screen or the launch cube: the site simply refreshes itself. */
-export const PUBLIC_SITE_PATHS = ['/', '/features', '/pricing', '/contact', '/register-school'];
+export const PUBLIC_SITE_PATHS = ['/', '/features', '/pricing', '/news', '/contact', '/register-school'];
 export const isPublicSitePath = (path: string) => PUBLIC_SITE_PATHS.includes(path);
 
 export function applyUpdate() {

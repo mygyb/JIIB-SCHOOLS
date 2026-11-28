@@ -9,6 +9,7 @@ export const NAV = [
   { href: '/', label: 'Home' },
   { href: '/features', label: 'Features' },
   { href: '/pricing', label: 'Pricing' },
+  { href: '/news', label: 'News' },
   { href: '/contact', label: 'Contact' },
 ];
 
@@ -93,9 +94,9 @@ export function SiteFooter() {
       <div className="js-footer-brand"><Brand light /><p>School management for Uganda: students, marks, report cards, A-Level, fees and parents.</p><InstallButton className="install-chip--footer" testId="button-install-bottom" /></div>
       <div className="js-footer-col"><h4>Explore</h4>{NAV.map((n) => <Link key={n.href} href={n.href}>{n.label}</Link>)}</div>
       <div className="js-footer-col"><h4>Get started</h4><Link href="/register-school" data-testid="link-footer-register">Register your school</Link><Link href="/login" data-testid="link-footer-login">Log in</Link><Link href="/pricing">See plans</Link></div>
-      <div className="js-footer-col"><h4>Talk to us</h4>{WHATSAPP_NUMBERS.map((n) => <a key={n.international} href={whatsappLink(n.international)} target="_blank" rel="noopener noreferrer">WhatsApp {n.label}</a>)}<a href="https://x.com/j_schools_ug?s=11" target="_blank" rel="noopener noreferrer">X (Twitter)</a><a href="https://www.linkedin.com/j_schools_ug" target="_blank" rel="noopener noreferrer">LinkedIn</a></div>
+      <div className="js-footer-col"><h4>Talk to us</h4>{WHATSAPP_NUMBERS.map((n) => <a key={n.international} href={whatsappLink(n.international)} target="_blank" rel="noopener noreferrer">WhatsApp {n.label}</a>)}<a href="mailto:jschools.ug@gmail.com" data-testid="link-footer-email">jschools.ug@gmail.com</a><span className="js-footer-address">Wakiso, Uganda</span><a href="https://x.com/j_schools_ug?s=11" target="_blank" rel="noopener noreferrer">X (Twitter)</a><a href="https://www.linkedin.com/j_schools_ug" target="_blank" rel="noopener noreferrer">LinkedIn</a></div>
     </div>
-    <div className="js-footer-bottom"><span onClick={secretTap}>© J-SCHOOLS</span><span>Built for the everyday work of schools in Uganda.</span></div>
+    <div className="js-footer-bottom"><span onClick={secretTap}>© J-SCHOOLS</span><span>Powered by <b>JIIB TECHNOLOGIES</b> · Wakiso, Uganda</span></div>
   </footer>;
 }
 
