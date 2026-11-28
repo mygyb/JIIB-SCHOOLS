@@ -45,6 +45,7 @@ export function FinanceTabs({ location, canEdit }: { location: string; canEdit: 
     ...(canEdit ? [{ href: '/finance/payments', label: 'Record payment' }] : []),
     { href: '/finance/defaulters', label: 'Defaulters' },
     { href: '/finance/reports', label: 'Reports' },
+    { href: '/finance/schoolpay', label: 'SchoolPay' },
   ];
   return <nav aria-label="Finance sections" className="-mx-4 mb-5 flex gap-1.5 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0">
     {tabs.map((tab) => <Link key={tab.href} href={tab.href} aria-current={location === tab.href ? 'page' : undefined}

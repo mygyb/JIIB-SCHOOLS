@@ -53,6 +53,7 @@ import { StudentFees } from '@/features/finance/student-fees';
 import { RecordPayment } from '@/features/finance/record-payment';
 import { Defaulters } from '@/features/finance/defaulters';
 import { Reports } from '@/features/finance/reports';
+import { SchoolPay } from '@/features/finance/schoolpay';
 import { SmsPage } from '@/features/sms/sms-page';
 import { clearAccountTheme, getAccountDarkMode, setAccountDarkMode } from '@/lib/account-preferences';
 import { combinationsOf, enrolmentLabel, enrolmentSubjects, isALevelClass, isALevelEnabled, STREAM_LABELS, subsidiarySubjectNames, type Enrolment, type Stream } from '@/lib/school-data';
@@ -100,8 +101,8 @@ const ADMIN_ONLY_HREFS = [
 ];
 
 // Pages each of the other staff roles may open (the server enforces the same limits).
-const HEAD_HREFS = [...HEAD_TABS.map((tab) => tab.href), '/finance/fees', '/finance/accounts', '/finance/defaulters', '/finance/reports', '/account-settings', '/billing'];
-const BURSAR_HREFS = ['/billing', '/sms', '/finance', '/finance/fees', '/finance/accounts', '/finance/payments', '/finance/defaulters', '/finance/reports', '/students', '/account-settings'];
+const HEAD_HREFS = [...HEAD_TABS.map((tab) => tab.href), '/finance/fees', '/finance/accounts', '/finance/defaulters', '/finance/reports', '/finance/schoolpay', '/account-settings', '/billing'];
+const BURSAR_HREFS = ['/billing', '/sms', '/finance', '/finance/fees', '/finance/accounts', '/finance/payments', '/finance/defaulters', '/finance/reports', '/finance/schoolpay', '/students', '/account-settings'];
 
 // Nav items / routes that belong to the teacher workspace only.
 const TEACHER_ONLY_HREFS = ['/marks', '/help'];
@@ -309,6 +310,7 @@ function Router() {
         <Route path="/finance/payments"><AppShell><RecordPayment /></AppShell></Route>
         <Route path="/finance/defaulters"><AppShell><Defaulters /></AppShell></Route>
         <Route path="/finance/reports"><AppShell><Reports /></AppShell></Route>
+        <Route path="/finance/schoolpay"><AppShell><SchoolPay /></AppShell></Route>
         <Route path="/sms"><AppShell><SmsPage /></AppShell></Route>
         <Route path="/promote"><AppShell><OperationsRoute page="promote" /></AppShell></Route>
         <Route path="/overview"><Redirect to="/promote" /></Route>

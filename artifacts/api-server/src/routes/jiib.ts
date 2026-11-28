@@ -6,6 +6,7 @@ import { registerMarksheetRoutes } from "./marksheets.js";
 import { registerNurseryExtrasRoutes } from "./nursery-extras.js";
 import { registerDataCheckRoutes } from "./data-check.js";
 import { registerBillingRoutes } from "./billing.js";
+import { registerSchoolpayRoutes } from "./schoolpay.js";
 import { learnerLimitProblem, teacherLimitProblem, accessOf } from "../lib/billing.js";
 import { registerPublicPushRoutes, registerPushRoutes } from "./push.js";
 import { registerPublicSmsRoutes, registerSmsRoutes } from "./sms.js";
@@ -1316,6 +1317,7 @@ registerPushRoutes(router, { readSchoolConfig, requireSchoolAdmin }, sendError);
 registerSmsRoutes(router, { readSchoolConfig, authorizeSuperAdmin, sendError });
 registerCleanupRoutes(router, { authorizeSuperAdmin, sendError });
 registerDataCheckRoutes(router, { authorizeSuperAdmin, sendError });
+registerSchoolpayRoutes(router, { sendError });
 registerBillingRoutes(router, { authorizeSuperAdmin, sendError, primary: { assessment: PRIMARY_ASSESSMENT, grading: PRIMARY_GRADING, classSubjects: primaryClassSubjects, settings: PRIMARY_SETTINGS } });
 
 // Teacher logins and marks entries for the school's System settings page (administrators only).

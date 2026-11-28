@@ -119,6 +119,16 @@ async function logPush(entry: { schoolId: string | null; kind: string; title: st
   }
 }
 
+/** Sends a short notice to every phone a given staff role (for example the bursar) has signed in on. Never throws. */
+export async function pushToRole(schoolId: string, role: string, message: { title: string; body: string; url: string }) {
+  try {
+    const rows = asRows(await db(`/rest/v1/jsa_push_subscriptions?select=id,endpoint,p256dh,auth,email,role&school_id=eq.${enc(schoolId)}&role=eq.${enc(role)}&limit=200`));
+    const subs: Sub[] = rows.map((row) => ({ id: String(row.id), endpoint: String(row.endpoint), p256dh: String(row.p256dh), auth: String(row.auth), email: String(row.email), role: String(row.role) }));
+    if (!subs.length) return { sent: 0 };
+    return await deliver(subs, { ...message, tag: `jiib-${role}-${Date.now()}` });
+  } catch { return { sent: 0 }; }
+}
+
 const recordResult = (id: string, result: { sent: number; failed: number }) =>
   db(`/rest/v1/jsa_push_log?id=eq.${enc(id)}`, { method: "PATCH", body: JSON.stringify({ recipients: result.sent, failed: result.failed }) }).catch(() => undefined);
 
