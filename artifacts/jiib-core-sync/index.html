@@ -32,6 +32,7 @@
     <meta name="apple-mobile-web-app-title" content="J-SCHOOLS" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <script>try{if(['/','/features','/pricing','/contact','/register-school'].indexOf(location.pathname)>-1&&!matchMedia('(display-mode: standalone)').matches&&!navigator.standalone){document.documentElement.className+=' no-splash'}}catch(e){}</script>
     <style>
       /* Loading screen: the J-SCHOOLS logo box turning smoothly until the app is ready (website and installed app). */
       #jiib-splash{position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;background:#15203e;transition:opacity .4s ease}
@@ -45,6 +46,7 @@
       #jiib-splash .cb div:nth-child(4){transform:rotateY(270deg) translateZ(34px)}
       #jiib-splash .cb div:nth-child(5){transform:rotateX(90deg) translateZ(34px)}
       #jiib-splash .cb div:nth-child(6){transform:rotateX(-90deg) translateZ(34px)}
+      html.no-splash #jiib-splash{display:none}
       #jiib-splash.hide{opacity:0;pointer-events:none}
       @keyframes jiib-cube{from{transform:rotateX(-14deg) rotateY(0deg)}to{transform:rotateX(-14deg) rotateY(360deg)}}
       @media (prefers-reduced-motion:reduce){#jiib-splash .cb{animation:none;transform:rotateX(-14deg) rotateY(-20deg)}}

@@ -41,21 +41,25 @@ function nextTermKey(activeKey: string) {
   return n >= 3 ? `${year + 1}-T1` : `${year}-T${n + 1}`;
 }
 
-async function provisionSchool(input: { name: string; adminName: string; email: string; phone: string; address: string; termKey: string }) {
+type PrimaryDefaults = { assessment: Array<{ name: string; field: string; max: number }>; grading: unknown; classSubjects: () => Record<string, unknown>; settings: Record<string, unknown> };
+let primaryDefaults: PrimaryDefaults | null = null;
+
+async function provisionSchool(input: { name: string; adminName: string; email: string; phone: string; address: string; termKey: string; schoolType: "primary" | "secondary" }) {
+  const primary = input.schoolType === "primary" ? primaryDefaults : null;
   // Short letters-and-digits code like the existing schools use (e.g. "mucoss"): first word plus the initials of the rest.
   const words = input.name.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim().split(" ").filter(Boolean);
   let baseSlug = ((words[0] ?? "") + words.slice(1).map((w) => w[0]).join("")).slice(0, 10);
   if (baseSlug.length < 3) baseSlug = `${baseSlug}sch`.slice(0, 10);
   let slug = baseSlug;
   for (let n = 2; asRows(await supabaseAdminRequest(`/rest/v1/schools?slug=eq.${enc(slug)}&select=id&limit=1`)).length; n += 1) slug = `${baseSlug}${n}`;
-  const school = asRows(await supabaseAdminRequest(`/rest/v1/schools?select=*`, { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify({ name: input.name, slug, active: true }) }))[0];
+  const school = asRows(await supabaseAdminRequest(`/rest/v1/schools?select=*`, { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify({ name: input.name, slug, active: true, ...(primary ? { school_type: "primary" } : {}) }) }))[0];
   if (!school) throw new Error("The school record was not created.");
   const schoolId = String(school.id);
-  const fields = [{ name: "AOI", field: "c1", max: 10 }, { name: "Midterm", field: "c2", max: 10 }, { name: "End of Term", field: "c3", max: 80 }];
+  const fields = primary ? primary.assessment : [{ name: "AOI", field: "c1", max: 10 }, { name: "Midterm", field: "c2", max: 10 }, { name: "End of Term", field: "c3", max: 80 }];
   const config = {
-    activeTerm: input.termKey, subjects: {},
+    activeTerm: input.termKey, subjects: primary ? primary.classSubjects() : {}, ...(primary ? { grading: primary.grading } : {}),
     terms: { [input.termKey]: { label: termLabelOf(input.termKey), students: [], marks: [], locked: false, status: "open" } },
-    settings: { address: input.address, houses: [], marksSchema: fields, activeMarkColumns: fields.map((f) => f.field) },
+    settings: { address: input.address, houses: [], marksSchema: fields, activeMarkColumns: fields.map((f) => f.field), ...(primary ? primary.settings : {}) },
   };
   await supabaseAdminRequest(`/rest/v1/school_data?on_conflict=school_id`, { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ school_id: schoolId, data: config, updated_at: new Date().toISOString(), updated_by: "registration" }) });
   await supabaseAdminRequest(`/rest/v1/allowed_users?on_conflict=school_id,email`, { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ school_id: schoolId, email: input.email, display_name: input.adminName, role: "admin", subjects: [] }) });
@@ -109,7 +113,8 @@ async function issueInvoice(billing: BillingRow, termKey: string, startDate: str
   return invoice;
 }
 
-export function registerBillingRoutes(router: IRouter, deps: { authorizeSuperAdmin: (req: Request, res: Response) => Promise<unknown>; sendError: (res: Response, error: unknown) => void }) {
+export function registerBillingRoutes(router: IRouter, deps: { authorizeSuperAdmin: (req: Request, res: Response) => Promise<unknown>; sendError: (res: Response, error: unknown) => void; primary: PrimaryDefaults }) {
+  primaryDefaults = deps.primary;
   router.get("/storage-admin/billing", async (req, res) => {
     try {
       if (!await deps.authorizeSuperAdmin(req, res)) return;
@@ -171,6 +176,10 @@ export function registerBillingRoutes(router: IRouter, deps: { authorizeSuperAdm
       if (tooManyAttempts(`register:${clientIp(req)}`, 5, 3_600_000)) { res.status(429).json({ error: "Too many attempts. Please try again later." }); return; }
       const b = (req.body ?? {}) as Row;
       const schoolName = text(b.schoolName).slice(0, 120), adminName = text(b.adminName).slice(0, 80), email = text(b.email).toLowerCase(), phone = text(b.phone), address = text(b.address).slice(0, 160), password = String(b.password ?? "");
+      const schoolType = text(b.schoolType) === "primary" ? "primary" : text(b.schoolType) === "secondary" ? "secondary" : "";
+      const approxStudents = Math.round(Number(b.approxStudents));
+      if (!schoolType) { res.status(400).json({ error: "Choose primary or secondary school." }); return; }
+      if (!Number.isFinite(approxStudents) || approxStudents < 1 || approxStudents > 20000) { res.status(400).json({ error: "Enter the approximate number of students." }); return; }
       if (schoolName.length < 3 || adminName.length < 2) { res.status(400).json({ error: "Enter the school name and your name." }); return; }
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { res.status(400).json({ error: "Enter a valid e-mail address." }); return; }
       if (!normalizePhone(phone)) { res.status(400).json({ error: "Enter a valid phone number, like 0772 123456." }); return; }
@@ -180,7 +189,7 @@ export function registerBillingRoutes(router: IRouter, deps: { authorizeSuperAdm
       let userId = "";
       try { userId = (await createSupabaseAuthUser(email, password, adminName)).id; }
       catch (error) { const m = error instanceof Error ? error.message : ""; res.status(409).json({ error: /already|registered|exists/i.test(m) ? "An account with this e-mail already exists. Log in, or use another e-mail." : "The account could not be created. Please try again." }); return; }
-      await supabaseAdminRequest(`/rest/v1/school_registrations`, { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ school_name: schoolName, admin_name: adminName, email, phone, address, auth_user_id: userId, status: "pending" }) });
+      await supabaseAdminRequest(`/rest/v1/school_registrations`, { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ school_name: schoolName, admin_name: adminName, email, phone, address, school_type: schoolType, approx_students: approxStudents, auth_user_id: userId, status: "pending" }) });
       res.status(201).json({ ok: true });
     } catch (error) { deps.sendError(res, error); }
   });
@@ -189,7 +198,7 @@ export function registerBillingRoutes(router: IRouter, deps: { authorizeSuperAdm
   router.get("/storage-admin/registrations", async (req, res) => {
     try {
       if (!await deps.authorizeSuperAdmin(req, res)) return;
-      const rows = asRows(await supabaseAdminRequest(`/rest/v1/school_registrations?select=id,school_name,admin_name,email,phone,address,status,created_at,note,school_id&order=created_at.desc&limit=100`).catch(() => []));
+      const rows = asRows(await supabaseAdminRequest(`/rest/v1/school_registrations?select=id,school_name,admin_name,email,phone,address,school_type,approx_students,status,created_at,note,school_id&order=created_at.desc&limit=100`).catch(() => []));
       res.json({ registrations: rows });
     } catch (error) { deps.sendError(res, error); }
   });
@@ -202,7 +211,7 @@ export function registerBillingRoutes(router: IRouter, deps: { authorizeSuperAdm
       const terms = asRows(await supabaseAdminRequest(`/rest/v1/school_data?select=activeTerm:data->>activeTerm`).catch(() => [])).map((r) => text(r.activeTerm)).filter(Boolean);
       const tally = new Map<string, number>(); terms.forEach((t) => tally.set(t, (tally.get(t) ?? 0) + 1));
       const termKey = [...tally.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? `${new Date().getFullYear()}-T1`;
-      const made = await provisionSchool({ name: text(reg.school_name), adminName: text(reg.admin_name), email: text(reg.email), phone: text(reg.phone), address: text(reg.address), termKey });
+      const made = await provisionSchool({ name: text(reg.school_name), adminName: text(reg.admin_name), email: text(reg.email), phone: text(reg.phone), address: text(reg.address), termKey, schoolType: text(reg.school_type) === "primary" ? "primary" : "secondary" });
       await supabaseAdminRequest(`/rest/v1/school_registrations?id=eq.${enc(String(reg.id))}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ status: "approved", school_id: made.schoolId, decided_at: new Date().toISOString() }) });
       forgetBilling(made.schoolId);
       const payee = await getPayee();

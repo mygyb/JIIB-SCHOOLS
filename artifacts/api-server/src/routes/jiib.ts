@@ -1316,7 +1316,7 @@ registerPushRoutes(router, { readSchoolConfig, requireSchoolAdmin }, sendError);
 registerSmsRoutes(router, { readSchoolConfig, authorizeSuperAdmin, sendError });
 registerCleanupRoutes(router, { authorizeSuperAdmin, sendError });
 registerDataCheckRoutes(router, { authorizeSuperAdmin, sendError });
-registerBillingRoutes(router, { authorizeSuperAdmin, sendError });
+registerBillingRoutes(router, { authorizeSuperAdmin, sendError, primary: { assessment: PRIMARY_ASSESSMENT, grading: PRIMARY_GRADING, classSubjects: primaryClassSubjects, settings: PRIMARY_SETTINGS } });
 
 // Teacher logins and marks entries for the school's System settings page (administrators only).
 router.get("/schools/:schoolId/activity", requireSchoolViewer, async (req, res) => {

@@ -41,7 +41,7 @@ import { HQ_PATH } from '@/lib/hq-path';
 import { takeSignOutNotice, useDeviceHeartbeat } from '@/lib/device';
 import { useSecretTaps } from '@/lib/secret-taps';
 import { isStandalone, notificationPermission, notificationsSupported, remindAboutDeadline, usePwa } from '@/lib/pwa';
-import { LandingPage, PortalRequestPage, type PortalRequestValues } from '@/pages/public-site';
+import { HomePage, FeaturesPage, PricingPage, ContactPage } from '@/pages/site';
 import { registrationSupabase, supabase } from '@/lib/supabase';
 import { jiibApi } from '@/lib/jiib-api';
 import { startPupilWording } from '@/lib/pupil-wording';
@@ -106,46 +106,6 @@ const BURSAR_HREFS = ['/billing', '/sms', '/finance', '/finance/fees', '/finance
 // Nav items / routes that belong to the teacher workspace only.
 const TEACHER_ONLY_HREFS = ['/marks', '/help'];
 
-async function submitPortalRequest(values: PortalRequestValues) {
-  if (!registrationSupabase) {
-    throw new Error('Portal requests are not configured for this workspace yet.');
-  }
-
-  const school = await jiibApi<School>(
-    `/api/schools/by-slug/${encodeURIComponent(values.schoolSlug)}`,
-  );
-  if (!school.active) {
-    throw new Error('This school portal is not active. Please contact your school administrator.');
-  }
-
-  const { data, error } = await registrationSupabase.auth.signUp({
-    email: values.email,
-    password: values.password,
-    options: {
-      data: {
-        display_name: values.fullName,
-        school_id: school.id,
-        school_name: school.name,
-        school_slug: values.schoolSlug,
-        requested_role: values.requestedRole,
-        portal_request_status: 'pending',
-      },
-    },
-  });
-
-  if (error) {
-    if (/already registered|already exists/i.test(error.message)) {
-      throw new Error('An account with this email already exists. Please log in instead.');
-    }
-    throw error;
-  }
-  if (!data.user) {
-    throw new Error('We could not create your account. Please try again.');
-  }
-  if (data.user.identities?.length === 0) {
-    throw new Error('An account with this email already exists. Please log in instead.');
-  }
-}
 
 function useActiveSchool() {
   const [school, setSchool] = useState<School>(() => {
@@ -325,11 +285,12 @@ function Router() {
   return (
     <ErrorBoundary resetKey={location}>
       <Switch>
-        <Route path="/" component={LandingPage} />
+        <Route path="/" component={HomePage} />
+        <Route path="/features" component={FeaturesPage} />
+        <Route path="/pricing" component={PricingPage} />
+        <Route path="/contact" component={ContactPage} />
         <Route path="/login" component={SignIn} />
-        <Route path="/signup">
-          <PortalRequestPage onSubmit={submitPortalRequest} />
-        </Route>
+        <Route path="/signup"><Redirect to="/register-school" /></Route>
         <Route path="/register-school"><RegisterSchoolPage /></Route>
         <Route path="/billing"><AppShell><BillingRoute /></AppShell></Route>
         <Route path="/dashboard"><AppShell><Dashboard /></AppShell></Route>
@@ -592,7 +553,7 @@ function SignIn() {
             </form>
             <div className="mt-5 flex flex-wrap items-center justify-between gap-3 text-xs text-muted-foreground">
               <Link href="/" className="font-medium text-primary hover:underline">Back to J-SCHOOLS</Link>
-              <span>New to J-SCHOOLS? <Link href="/signup" className="font-semibold text-primary hover:underline">Sign up</Link></span>
+              <span>New to J-SCHOOLS? <Link href="/register-school" className="font-semibold text-primary hover:underline">Register your school</Link></span>
             </div>
             <p className="mt-8 text-center text-xs leading-5 text-muted-foreground">© 2025 - 2026 System Developed by JIIB Technologies</p>
           </div>

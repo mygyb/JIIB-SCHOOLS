@@ -3,7 +3,7 @@ import { Link } from 'wouter';
 import { jiibApi } from '@/lib/jiib-api';
 
 export function RegisterSchoolPage() {
-  const [v, setV] = useState({ schoolName: '', adminName: '', email: '', phone: '', address: '', password: '', confirm: '' });
+  const [v, setV] = useState({ schoolName: '', schoolType: '', approxStudents: '', adminName: '', email: '', phone: '', address: '', password: '', confirm: '' });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [done, setDone] = useState(false);
@@ -11,9 +11,10 @@ export function RegisterSchoolPage() {
   const set = (k: keyof typeof v) => (e: { target: { value: string } }) => setV((x) => ({ ...x, [k]: e.target.value }));
   const submit = async (e: FormEvent) => {
     e.preventDefault(); setError('');
+    if (!v.schoolType) { setError('Choose whether your school is a primary or a secondary school.'); return; }
     if (v.password !== v.confirm) { setError('The passwords do not match.'); return; }
     setBusy(true);
-    try { await jiibApi('/api/public/register-school', { method: 'POST', body: JSON.stringify({ ...v, confirm: undefined }) }); setDone(true); }
+    try { await jiibApi('/api/public/register-school', { method: 'POST', body: JSON.stringify({ ...v, approxStudents: Number(v.approxStudents), confirm: undefined }) }); setDone(true); }
     catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not send your registration.'); }
     setBusy(false);
   };
@@ -26,6 +27,8 @@ export function RegisterSchoolPage() {
       {done ? <div className="mt-5 rounded-xl bg-emerald-50 p-4 text-sm text-emerald-900"><b>Registration received.</b><p className="mt-1">We will review it and contact you by e-mail and SMS once your school is approved. You do not need to register again.</p></div> :
       <form onSubmit={(e) => void submit(e)} className="mt-5 space-y-3">
         <input required className={field} placeholder="School name" value={v.schoolName} onChange={set('schoolName')} />
+        <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="School type">{[['primary', 'Primary school'], ['secondary', 'Secondary school']].map(([k, label]) => <button key={k} type="button" role="radio" aria-checked={v.schoolType === k} onClick={() => setV((x) => ({ ...x, schoolType: k }))} className={`h-11 rounded-lg border-2 text-sm font-semibold transition ${v.schoolType === k ? 'border-primary bg-primary/10 text-primary' : 'border-input hover:bg-muted'}`}>{label}</button>)}</div>
+        <input required type="number" inputMode="numeric" min={1} max={20000} className={field} placeholder="Approximate number of students" value={v.approxStudents} onChange={set('approxStudents')} />
         <input required className={field} placeholder="Your full name" value={v.adminName} onChange={set('adminName')} />
         <input required type="email" className={field} placeholder="E-mail (your login)" value={v.email} onChange={set('email')} />
         <input required type="tel" className={field} placeholder="Phone, e.g. 0772 123456" value={v.phone} onChange={set('phone')} />

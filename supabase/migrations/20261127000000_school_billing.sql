@@ -80,3 +80,6 @@ create table if not exists public.billing_settings (
   value jsonb not null default '{}'::jsonb
 );
 alter table public.billing_settings enable row level security;
+
+alter table public.school_registrations add column if not exists school_type text check (school_type in ('primary','secondary'));
+alter table public.school_registrations add column if not exists approx_students integer;
