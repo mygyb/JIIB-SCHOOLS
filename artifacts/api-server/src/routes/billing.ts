@@ -209,9 +209,7 @@ export function registerBillingRoutes(router: IRouter, deps: { authorizeSuperAdm
       const site = process.env.PUBLIC_SITE_URL ?? "https://j-schools-ug.vercel.app";
       const html = `<p>Welcome, ${escapeHtml(text(reg.admin_name))}! <b>${escapeHtml(text(reg.school_name))}</b> is now approved on J-SCHOOLS.</p><p>Log in at <a href="${site}">${site}</a> with the e-mail and password you registered with, and search for your school by name.</p><p><b>Your free ${TRIAL_DAYS} days have started.</b> After that, a term subscription keeps your portal open.</p><p><b>How to pay:</b> open <i>Billing</i> in your portal, choose your plan, and you get a payment reference starting with your school code <b>${made.code}</b>. Pay with that reference, then press <i>Submit payment</i> with the transaction ID.</p>${payeeHtml(payee)}`;
       const email = await sendEmail([text(reg.email)], "Welcome to J-SCHOOLS: your school is approved", emailShell("Your school is approved", html));
-      const phone = normalizePhone(reg.phone);
-      const sms = phone ? await egoSend([{ number: phone, message: `Welcome to J-SCHOOLS! ${text(reg.school_name)} is approved. Your free ${TRIAL_DAYS} days have started. To pay later open Billing, pick a plan and use the reference it gives (starts with ${made.code}). ${payeeSms(payee)}`.slice(0, 300) }]) : { ok: false, error: "No phone." };
-      res.json({ ...made, email, sms });
+      res.json({ ...made, email });
     } catch (error) { deps.sendError(res, error); }
   });
   router.post("/storage-admin/registrations/:id/reject", async (req, res) => {
