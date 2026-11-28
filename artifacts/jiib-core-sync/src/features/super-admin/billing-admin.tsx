@@ -24,7 +24,7 @@ function Registrations() {
   return <Panel title={`School registrations (${rows.length} waiting)`}>
     {!rows.length && <p className="text-sm text-muted-foreground">No registrations waiting.</p>}
     {rows.map((r) => <div key={r.id} className="flex flex-wrap items-center gap-3 border-b border-border py-2 text-sm last:border-0">
-      <div className="flex-1"><b>{r.school_name}</b><p className="text-xs text-muted-foreground">{r.admin_name} · {r.email} · {r.phone}{r.address ? ` · ${r.address}` : ''}</p></div>
+      <div className="flex-1"><b>{r.school_name}</b><p className="text-xs text-muted-foreground">{r.school_type === 'primary' ? 'Primary' : 'Secondary'} · about {r.approx_students ?? '?'} students{r.approx_students ? ` (suits ${r.approx_students <= 150 ? 'Starter' : r.approx_students <= 500 ? 'Growth' : 'Premium'})` : ''}<br />{r.admin_name} · {r.email} · {r.phone}{r.address ? ` · ${r.address}` : ''}</p></div>
       <button className={btn} disabled={act.busy} onClick={() => void act.run(async () => { const out = await jiibApi<{ email?: { ok: boolean; error?: string } }>(`/api/storage-admin/registrations/${r.id}/approve`, { method: 'POST' }); await refresh(); if (!out.email?.ok) throw new Error(`${r.school_name} is approved, but the welcome e-mail was not sent: ${out.email?.error ?? 'unknown error'}`); }, `${r.school_name} approved. Welcome e-mail sent.`)}>Approve</button>
       <button className={ghost} disabled={act.busy} onClick={() => { if (window.confirm(`Reject ${r.school_name}?`)) void act.run(async () => { await jiibApi(`/api/storage-admin/registrations/${r.id}/reject`, { method: 'POST', body: JSON.stringify({}) }); await refresh(); }, 'Rejected.'); }}>Reject</button>
     </div>)}

@@ -1,13 +1,16 @@
 import { useEffect, useState } from 'react';
 import { Download, RefreshCw } from 'lucide-react';
 import { useLocation } from 'wouter';
-import { APK_URL, applyUpdate, installApp, installGuide, useApkAvailable, isStandalone, shouldOfferInstall, snoozeInstall, usePwa } from '@/lib/pwa';
+import { APK_URL, applyUpdate, isPublicSitePath, installApp, installGuide, useApkAvailable, isStandalone, shouldOfferInstall, snoozeInstall, usePwa } from '@/lib/pwa';
 
 /** Install sheet (offered when someone taps Log in on the website), required-update screen, and launch-screen fade-out. */
 export function PwaUi() {
   const pwa = usePwa();
   const [location, setLocation] = useLocation();
   const [sheetOpen, setSheetOpen] = useState(false);
+  // On the website (in a browser, not the installed app) a new version simply applies itself, with no banner.
+  const websiteVisitor = !isStandalone() && isPublicSitePath(location);
+  useEffect(() => { if (pwa.updateReady && websiteVisitor) applyUpdate(); }, [pwa.updateReady, websiteVisitor]);
 
   // Fade the launch screen away once the app has drawn its first page.
   useEffect(() => {
@@ -19,7 +22,7 @@ export function PwaUi() {
 
   // On the public website, the first tap on "Log in" offers the install sheet. Ignoring it carries straight on to login.
   useEffect(() => {
-    if (location !== '/') return;
+    if (!isPublicSitePath(location)) return;
     const onClick = (event: MouseEvent) => {
       const link = (event.target as Element | null)?.closest?.('a[href="/login"]');
       if (!link || !shouldOfferInstall()) return;
@@ -53,7 +56,7 @@ export function PwaUi() {
           </div>
         </div>
       )}
-      {pwa.updateReady && (
+      {pwa.updateReady && !websiteVisitor && (
         <div role="alertdialog" aria-modal="true" aria-labelledby="update-title" data-testid="update-banner" className="fixed inset-0 z-[10000] flex flex-col bg-white text-slate-900" onKeyDown={(event) => event.stopPropagation()}>
           <h2 id="update-title" className="px-6 pt-10 text-center text-lg font-semibold text-primary">Update J-SCHOOLS</h2>
           <div className="flex flex-1 items-center justify-center">

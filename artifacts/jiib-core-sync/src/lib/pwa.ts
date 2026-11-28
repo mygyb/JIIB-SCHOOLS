@@ -95,6 +95,10 @@ export function installGuide(): InstallGuide {
   return { browser: 'your browser', steps: ['Open your browser menu.', 'Look for **Install app** or **Add to Home screen**.', 'If it is not there, open this page in Chrome, Edge or Safari.'] };
 }
 
+/** Pages of the public website. Visitors there are never shown the update screen or the launch cube: the site simply refreshes itself. */
+export const PUBLIC_SITE_PATHS = ['/', '/features', '/pricing', '/contact', '/register-school'];
+export const isPublicSitePath = (path: string) => PUBLIC_SITE_PATHS.includes(path);
+
 export function applyUpdate() {
   const waiting = registration?.waiting;
   if (!waiting) { window.location.reload(); return; }
