@@ -41,7 +41,7 @@ import { HQ_PATH } from '@/lib/hq-path';
 import { takeSignOutNotice, useDeviceHeartbeat } from '@/lib/device';
 import { useSecretTaps } from '@/lib/secret-taps';
 import { isStandalone, notificationPermission, notificationsSupported, remindAboutDeadline, usePwa } from '@/lib/pwa';
-import { HomePage, FeaturesPage, PricingPage, ContactPage } from '@/pages/site';
+import { HomePage, FeaturesPage, PricingPage, ContactPage, NewsPage } from '@/pages/site';
 import { registrationSupabase, supabase } from '@/lib/supabase';
 import { jiibApi } from '@/lib/jiib-api';
 import { startPupilWording } from '@/lib/pupil-wording';
@@ -288,6 +288,7 @@ function Router() {
         <Route path="/" component={HomePage} />
         <Route path="/features" component={FeaturesPage} />
         <Route path="/pricing" component={PricingPage} />
+        <Route path="/news" component={NewsPage} />
         <Route path="/contact" component={ContactPage} />
         <Route path="/login" component={SignIn} />
         <Route path="/signup"><Redirect to="/register-school" /></Route>

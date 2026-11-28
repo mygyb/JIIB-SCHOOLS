@@ -6,7 +6,7 @@ import { notificationPermission } from '@/lib/pwa';
 import { enablePush, pushSupported, syncPushSubscription } from '@/lib/push';
 
 const ASKED_KEY = 'jiib.push-asked-at';
-const PUBLIC_PATHS = new Set(['/', '/login', '/signup', '/features', '/pricing', '/contact', '/register-school']);
+const PUBLIC_PATHS = new Set(['/', '/login', '/signup', '/features', '/pricing', '/news', '/contact', '/register-school']);
 const read = (key: string) => { try { return localStorage.getItem(key) ?? ''; } catch { return ''; } };
 const write = (key: string, value: string) => { try { localStorage.setItem(key, value); } catch { /* storage unavailable */ } };
 
