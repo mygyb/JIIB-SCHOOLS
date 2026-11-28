@@ -1,10 +1,28 @@
-// Sends an e-mail through Resend. Needs RESEND_API_KEY and MAIL_FROM (an address on a domain verified in Resend) in the server settings.
-export async function sendEmail(to: string[], subject: string, html: string): Promise<{ ok: boolean; error?: string }> {
-  const key = process.env.RESEND_API_KEY;
-  const from = process.env.MAIL_FROM;
+// Sends an e-mail. Uses Gmail (GMAIL_USER + GMAIL_APP_PASSWORD) when set, otherwise Resend (RESEND_API_KEY + MAIL_FROM).
+import nodemailer from "nodemailer";
+
+type Result = { ok: boolean; error?: string };
+
+async function viaGmail(user: string, pass: string, list: string[], subject: string, html: string): Promise<Result> {
+  try {
+    const transport = nodemailer.createTransport({ host: "smtp.gmail.com", port: 465, secure: true, auth: { user, pass: pass.replace(/\s+/g, "") }, connectionTimeout: 15_000, socketTimeout: 20_000 });
+    const name = process.env.MAIL_FROM_NAME || "J-SCHOOLS";
+    await transport.sendMail({ from: `"${name}" <${user}>`, to: list.length === 1 ? list[0] : user, bcc: list.length === 1 ? undefined : list, subject, html });
+    return { ok: true };
+  } catch (error) {
+    const code = (error as { responseCode?: number; code?: string })?.responseCode ?? (error as { code?: string })?.code;
+    return { ok: false, error: `Gmail could not send the message${code ? ` (${code})` : ""}.` };
+  }
+}
+
+export async function sendEmail(to: string[], subject: string, html: string): Promise<Result> {
   const list = Array.from(new Set(to.map((address) => address.trim().toLowerCase()).filter((address) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(address))));
   if (!list.length) return { ok: false, error: "No e-mail address to send to." };
-  if (!key || !from) return { ok: false, error: "E-mail is not set up (RESEND_API_KEY and MAIL_FROM are missing)." };
+  const gmailUser = process.env.GMAIL_USER, gmailPass = process.env.GMAIL_APP_PASSWORD;
+  if (gmailUser && gmailPass) return viaGmail(gmailUser, gmailPass, list, subject, html);
+  const key = process.env.RESEND_API_KEY;
+  const from = process.env.MAIL_FROM;
+  if (!key || !from) return { ok: false, error: "E-mail is not set up (set GMAIL_USER and GMAIL_APP_PASSWORD)." };
   try {
     const response = await fetch("https://api.resend.com/emails", {
       method: "POST",
