@@ -1,4 +1,5 @@
 // Billing for the whole system, as tabbed tables: subscriptions, registrations, payments, invoices, terms and payee settings.
+import { SearchBox } from '@/components/search-box';
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Ban, Check, FilePlus2, Receipt, Search, Wallet, X } from 'lucide-react';
@@ -86,7 +87,7 @@ function Subscriptions() {
   const count = (st: string) => (data?.schools ?? []).filter((s) => (s.billing?.status ?? 'unbilled') === st).length;
   return <>
     <KpiStrip items={[{ label: 'Paying (active)', value: count('active'), tone: 'text-primary' }, { label: 'On trial', value: count('trial') }, { label: 'Overdue / read-only', value: count('overdue') + count('read_only'), tone: count('overdue') + count('read_only') ? 'text-amber-600' : '' }, { label: 'Suspended', value: count('suspended') }, { label: 'No plan yet', value: count('unbilled') }]} />
-    <label className="relative mb-3 block"><Search size={15} className="absolute left-3 top-3 text-muted-foreground" aria-hidden="true" /><input aria-label="Search schools" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search schools" className={`${inputCls} pl-9`} /></label>
+    <SearchBox className="mb-3" label="Search schools" value={search} onChange={setSearch} placeholder="Search schools" />
     <Surface>{list.length === 0 ? <Empty title="No schools" /> : <>
       <table className="hidden w-full text-sm md:table"><thead className="border-b border-border bg-muted/40"><tr><th className={th}>School</th><th className={th}>Plan</th><th className={th}>Status</th><th className={th}>Learners</th><th className={th}>Paid until</th><th className="w-12" /></tr></thead>
         <tbody className="divide-y divide-border">{list.map((s) => { const plan = data!.plans[s.billing?.plan ?? '']; const pct = plan ? (s.usage.learners / plan.learners) * 100 : 0; const st = s.billing?.status ?? 'unbilled'; return <tr key={s.id} onClick={() => go(`schools/${s.id}/billing`)} className="cursor-pointer hover:bg-muted/40">

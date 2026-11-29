@@ -130,7 +130,7 @@ export function SuperAdminPortal() {
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-border bg-background/90 px-4 backdrop-blur sm:px-6">
+        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-border/60 bg-background/70 px-4 backdrop-blur-xl backdrop-saturate-150 sm:px-6">
           <div className="flex items-center gap-2.5 lg:hidden"><img src="/icons/icon-192.png" alt="" width={28} height={28} className="h-7 w-7 rounded-lg" /><span className="font-display text-base font-semibold">{active.label}</span></div>
           <p className="hidden text-sm font-medium text-muted-foreground lg:block">{active.label}</p>
           <div className="flex items-center gap-1">
@@ -138,18 +138,18 @@ export function SuperAdminPortal() {
             <DotsMenu items={menu} label="Menu" />
           </div>
         </header>
-        <main className={fullBleed ? 'flex-1 pb-16 lg:pb-0' : 'mx-auto w-full max-w-6xl flex-1 px-4 pb-24 pt-6 sm:px-6 lg:pb-10'}>
+        <main className={fullBleed ? 'flex-1 lg:pb-0' : 'mx-auto w-full max-w-6xl flex-1 px-4 pb-28 pt-6 sm:px-6 lg:pb-10'}>
           <Page section={section} hq={hq} />
         </main>
-        <nav aria-label="Administration" className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-border bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
-          {BOTTOM.map((key) => { const n = NAV.find((x) => x.key === key)!; const on = active.key === key; return <button key={key} type="button" data-testid={`hq-tab-${key || 'dashboard'}`} onClick={() => go(key)} aria-current={on ? 'page' : undefined} className={`relative flex flex-col items-center gap-0.5 py-2 text-[10px] font-semibold ${on ? 'text-primary' : 'text-muted-foreground'}`}>
-            <span className="relative"><n.icon size={22} />{badges[key] > 0 && <span className="absolute -right-2 -top-1 min-w-4 rounded-full bg-primary px-1 text-center text-[9px] font-bold leading-4 text-primary-foreground">{badges[key]}</span>}</span>{n.label}</button>; })}
-          <button type="button" data-testid="hq-tab-more" onClick={() => setMoreOpen(true)} className={`flex flex-col items-center gap-0.5 py-2 text-[10px] font-semibold ${BOTTOM.includes(active.key) ? 'text-muted-foreground' : 'text-primary'}`}><MoreHorizontal size={22} />More</button>
-        </nav>
+        {!(section === 'inbox' && parts[1]) && <nav aria-label="Administration" className="glass fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-40 mx-auto grid max-w-md grid-cols-5 gap-1 rounded-full p-1.5 lg:hidden">
+          {BOTTOM.map((key) => { const n = NAV.find((x) => x.key === key)!; const on = active.key === key; return <button key={key} type="button" data-testid={`hq-tab-${key || 'dashboard'}`} onClick={() => go(key)} aria-current={on ? 'page' : undefined} className={`relative flex flex-col items-center gap-0.5 rounded-full py-2 text-[10px] font-semibold transition ${on ? 'glass-chip text-foreground' : 'text-foreground/70'}`}>
+            <span className="relative"><n.icon size={22} />{badges[key] > 0 && <span className="absolute -right-3 -top-1.5 min-w-4 rounded-full bg-primary px-1 text-center text-[9px] font-bold leading-4 text-primary-foreground ring-2 ring-card">{badges[key]}</span>}</span>{n.label}</button>; })}
+          <button type="button" data-testid="hq-tab-more" onClick={() => setMoreOpen(true)} className={`flex flex-col items-center gap-0.5 rounded-full py-2 text-[10px] font-semibold transition ${BOTTOM.includes(active.key) ? 'text-foreground/70' : 'glass-chip text-foreground'}`}><MoreHorizontal size={22} />More</button>
+        </nav>}
       </div>
 
-      {moreOpen && <div className="fixed inset-0 z-50 flex items-end bg-black/50 lg:hidden" onClick={() => setMoreOpen(false)}>
-        <div className="w-full rounded-t-2xl bg-card p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]" onClick={(e) => e.stopPropagation()}>
+      {moreOpen && <div className="fixed inset-0 z-50 flex items-end bg-black/40 lg:hidden" onClick={() => setMoreOpen(false)}>
+        <div className="glass w-full rounded-t-3xl p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]" onClick={(e) => e.stopPropagation()}>
           <div className="mb-3 flex items-center justify-between"><p className="font-display text-base font-semibold">More</p><button type="button" aria-label="Close" onClick={() => setMoreOpen(false)} className="grid h-8 w-8 place-items-center rounded-full hover:bg-muted"><X size={18} /></button></div>
           <div className="grid grid-cols-3 gap-2">{NAV.filter((n) => !BOTTOM.includes(n.key)).map((n) => <button key={n.key} type="button" onClick={() => { go(n.key); setMoreOpen(false); }} className="flex flex-col items-center gap-1.5 rounded-xl border border-border p-3 text-xs font-semibold hover:bg-muted"><n.icon size={22} className="text-primary" />{n.label}</button>)}</div>
           <div className="mt-3 grid grid-cols-2 gap-2"><button type="button" onClick={() => setDark(!dark)} className="flex h-11 items-center justify-center gap-2 rounded-xl border border-border text-sm font-semibold">{dark ? <Sun size={16} /> : <Moon size={16} />}{dark ? 'Light mode' : 'Dark mode'}</button>

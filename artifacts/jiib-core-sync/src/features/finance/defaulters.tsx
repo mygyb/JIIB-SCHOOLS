@@ -1,4 +1,5 @@
 // /finance/defaulters — who still owes fees: this term, from earlier terms, or both. Filter, print, export, remind.
+import { SearchBox } from '@/components/search-box';
 import { useState } from 'react';
 import { compareClasses } from '@/lib/school-data';
 import { useLocation } from 'wouter';
@@ -51,7 +52,7 @@ export function Defaulters() {
     {list.data && <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4"><Stat label="Defaulters" value={num(list.data.totals.count)} tone={list.data.totals.count ? 'text-destructive' : ''} />
       <Stat label="Total owed" value={ugx(list.data.totals.owed)} tone="text-destructive" /><Stat label="This term" value={ugx(list.data.totals.thisTerm)} /><Stat label="Earlier terms" value={ugx(list.data.totals.previous)} note={basis === 'term' ? 'Switch to "Both" to include' : undefined} /></div>}
     <div className="mb-3 flex flex-wrap gap-2">
-      <label className="relative min-w-[12rem] flex-1"><Search size={15} className="absolute left-3 top-3.5 text-muted-foreground" /><input aria-label="Search" data-testid="input-search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search by name" className="h-11 w-full rounded-lg border border-border bg-card pl-9 pr-3 text-sm" /></label>
+      <SearchBox className="min-w-[12rem] flex-1" label="Search" testId="input-search" value={search} onChange={setSearch} placeholder="Search by name" />
       <select aria-label="Class" data-testid="filter-class" value={className} onChange={(event) => setClassName(event.target.value)} className="h-11 rounded-lg border border-border bg-card px-3 text-sm"><option value="">All classes</option>{classes.map((name) => <option key={name} value={name}>{name || 'No class'}</option>)}</select>
       <select aria-label="Day or boarding" data-testid="filter-type" value={type} onChange={(event) => setType(event.target.value)} className="h-11 rounded-lg border border-border bg-card px-3 text-sm"><option value="">Day &amp; Boarding</option><option value="day">Day</option><option value="boarding">Boarding</option></select>
       <div className="w-44"><AmountInput label="Owes at least (UGX)" testId="input-min" value={min} onChange={setMin} placeholder="Owes at least…" /></div>

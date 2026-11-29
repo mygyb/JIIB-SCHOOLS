@@ -102,7 +102,7 @@ export function DotsMenu({ items, label = 'More options', align = 'right' }: { i
   const shown = items.filter((item) => !item.hidden);
   return <div ref={box} className="relative" onClick={(event) => event.stopPropagation()}>
     <button type="button" aria-label={label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)} className="grid h-9 w-9 place-items-center rounded-full text-muted-foreground transition hover:bg-muted hover:text-foreground"><MoreVertical size={18} /></button>
-    {open && <div role="menu" className={`absolute z-50 mt-1 min-w-[200px] overflow-hidden rounded-xl border border-border bg-card py-1 shadow-xl ${align === 'right' ? 'right-0' : 'left-0'}`}>
+    {open && <div role="menu" className={`glass absolute z-50 mt-1 min-w-[210px] overflow-hidden rounded-2xl py-1 ${align === 'right' ? 'right-0' : 'left-0'}`}>
       {shown.map((item) => <button key={item.label} role="menuitem" type="button" onClick={() => { setOpen(false); item.onClick(); }} className={`flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm transition hover:bg-muted ${item.danger ? 'text-destructive' : ''}`}>{item.icon && <span className="text-muted-foreground">{item.icon}</span>}{item.label}</button>)}
     </div>}
   </div>;

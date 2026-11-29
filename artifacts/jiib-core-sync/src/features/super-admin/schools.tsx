@@ -1,4 +1,5 @@
 // Schools: a clean list, a fresh page to register one, a profile with the registration details, and one page per topic.
+import { SearchBox } from '@/components/search-box';
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Building2, ChevronRight, CreditCard, Eye, EyeOff, KeyRound, Plus, Power, Receipt, Search, Settings, Smartphone, Trash2, UsersRound, Wallet, Copy, Check } from 'lucide-react';
@@ -47,7 +48,7 @@ function SchoolList({ hq }: { hq: Hq }) {
   return <div>
     <PageHead title="Schools" subtitle={`${schools.length} school${schools.length === 1 ? '' : 's'} on J-SCHOOLS`} actions={<button type="button" data-testid="hq-register-school" className={btn} onClick={() => go('schools/new')}><Plus size={16} />Register school</button>} />
     <div className="mb-3 flex flex-wrap items-center gap-2">
-      <label className="relative min-w-[220px] flex-1"><Search size={15} className="absolute left-3 top-3 text-muted-foreground" aria-hidden="true" /><input aria-label="Search schools" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search by name or code" className={`${inputCls} pl-9`} /></label>
+      <SearchBox className="min-w-[220px] flex-1" label="Search schools" value={search} onChange={setSearch} placeholder="Search by name or code" />
       <div className="flex gap-1.5">{(['all', 'active', 'suspended'] as const).map((s) => <button key={s} type="button" onClick={() => setState(s)} className={`rounded-full px-3.5 py-1.5 text-xs font-semibold capitalize ${state === s ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground hover:text-foreground'}`}>{s}</button>)}</div>
     </div>
     <Surface>{list.length === 0 ? <Empty icon={<Building2 size={22} />} title="No schools found" text={search ? 'Try a different search.' : 'Register your first school to get started.'} action={!search ? <button type="button" className={btn} onClick={() => go('schools/new')}><Plus size={16} />Register school</button> : undefined} /> : <>

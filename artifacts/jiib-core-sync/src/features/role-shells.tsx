@@ -113,9 +113,9 @@ export function BursarShell({ schoolName, logoUrl, userName, email, term, dark, 
         <ProfileMenu userName={userName} email={email} roleLabel="Bursar" onSignOut={onSignOut} />
       </header>
       <main className="mx-auto w-full max-w-[1200px] flex-1 px-4 pb-28 pt-6 sm:px-8 lg:pb-10">{children}</main>
-      <nav aria-label="Finance quick links" className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-3 border-t border-border bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden">
+      <nav aria-label="Finance quick links" className="glass fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-40 mx-auto grid max-w-md grid-cols-3 gap-1 rounded-full p-1.5 lg:hidden">
         {[BURSAR_NAV[0], BURSAR_NAV[6], { href: '/account-settings', label: 'Account', icon: Settings }].map(({ href, label, icon: Icon }) =>
-          <Link key={href} href={href} aria-current={location === href ? 'page' : undefined} className={`flex flex-col items-center gap-1 py-2.5 text-[11px] font-semibold ${location === href ? 'text-primary' : 'text-muted-foreground'}`}><Icon size={19} />{label.replace(' (view)', '')}</Link>)}
+          <Link key={href} href={href} aria-current={location === href ? 'page' : undefined} className={`flex flex-col items-center gap-1 rounded-full py-2.5 text-[11px] font-semibold transition ${location === href ? 'glass-chip text-foreground' : 'text-foreground/70'}`}><Icon size={19} />{label.replace(' (view)', '')}</Link>)}
       </nav>
     </div>
   </div>;
