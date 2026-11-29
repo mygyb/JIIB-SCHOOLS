@@ -74,7 +74,7 @@ export function schoolCodeFor(name: string, taken: Set<string>): string {
 // ---- What a school may do right now ------------------------------------------------------------------------------
 export const GRACE_DAYS = 21;
 export type Access = {
-  state: "none" | "trial" | "trial_ended" | "paid" | "invoice_due" | "overdue" | "read_only";
+  state: "none" | "trial" | "trial_ended" | "paid" | "invoice_due" | "overdue" | "expired" | "read_only";
   locked: boolean; expiresAt: string | null; trialEndsAt: string | null; dueAt: string | null; daysLeft: number | null; invoiceNo: string | null;
 };
 const accessCache = new Map<string, { at: number; value: Access }>();
@@ -94,11 +94,14 @@ export async function accessOf(schoolId: string): Promise<Access> {
     } catch { unpaid = undefined; }
     const base = { expiresAt: billing.expires_at, trialEndsAt: billing.trial_ends_at, dueAt: unpaid?.due_at ?? null, invoiceNo: unpaid?.invoice_no ?? null };
     const trialOver = billing.status === "trial" && !!billing.trial_ends_at && Date.parse(billing.trial_ends_at) < Date.now();
+    const trialLive = billing.status === "trial" && !trialOver;
+    const lapsed = billing.status === "active" && !!billing.expires_at && Date.parse(billing.expires_at) < Date.now();
     if (billing.status === "read_only" || billing.status === "suspended") value = { ...base, state: "read_only", locked: true, daysLeft: null };
+    else if (trialLive) value = { ...base, state: "trial", locked: false, daysLeft: daysUntil(billing.trial_ends_at) };
     else if (unpaid?.due_at && Date.parse(unpaid.due_at) < Date.now()) value = { ...base, state: "overdue", locked: true, daysLeft: daysUntil(unpaid.due_at) };
     else if (trialOver) value = { ...base, state: "trial_ended", locked: true, daysLeft: 0 };
+    else if (lapsed) value = { ...base, state: "expired", locked: true, daysLeft: 0 };
     else if (unpaid) value = { ...base, state: "invoice_due", locked: false, daysLeft: daysUntil(unpaid.due_at) };
-    else if (billing.status === "trial") value = { ...base, state: "trial", locked: false, daysLeft: daysUntil(billing.trial_ends_at) };
     else value = { ...base, state: "paid", locked: false, daysLeft: daysUntil(billing.expires_at) };
   }
   accessCache.set(schoolId, { at: Date.now(), value });

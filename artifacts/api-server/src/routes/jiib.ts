@@ -1273,7 +1273,8 @@ router.use("/schools/:schoolId", async (req, res, next) => {
       if (req.method !== "GET" && !billingPath && !ownPushDevice && !/^\/auth\/logout/.test(sub)) {
         const access = await accessOf(schoolId);
         if (access.locked) {
-          res.status(402).json({ code: "read_only", error: "This school's subscription has expired, so records are read-only. Open Billing to renew." });
+          const why = access.state === "trial_ended" ? "Your free trial has ended" : "Your subscription has expired";
+          res.status(402).json({ code: "read_only", state: access.state, error: `${why}. Subscribe to keep adding students, payments, marks and reports.` });
           return;
         }
       }

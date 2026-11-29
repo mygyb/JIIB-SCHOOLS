@@ -1,6 +1,8 @@
 // School side of billing: what is owed, how to pay, submit a payment, and download invoices and receipts.
 import { useState } from 'react';
-import { Check, Copy, Landmark, MessageCircle } from 'lucide-react';
+import { Check, Copy, Download, FileText, Landmark, MessageCircle, CreditCard, Receipt, Gauge, Wallet } from 'lucide-react';
+import { useLocation } from 'wouter';
+import { DotsMenu, Empty, KpiStrip, Meter, PageHead, Pill, Section, Row, Surface, Tabs, btn, btnGhost, type MenuItem } from '@/features/super-admin/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { jiibApi } from '@/lib/jiib-api';
 import { downloadPdf } from '@/features/report-studio/report-output';
@@ -30,10 +32,10 @@ export function BillingBanner({ status, privileged }: { status?: BillingStatus; 
   if (!status) return null;
   const { state, daysLeft } = status;
   let tone = '', text = '';
-  if (status.locked) { tone = 'bg-red-50 text-red-800'; text = privileged ? 'Your subscription has expired, so the portal is read-only. You can view all records but cannot add or change them, or create report cards. Open Billing to renew.' : 'The school subscription has expired, so records are read-only. Please tell your school administrator.'; }
+  if (status.locked) { tone = 'bg-red-50 text-red-800'; const why = state === 'trial_ended' ? 'Your free trial has ended' : 'Your subscription has expired'; text = privileged ? `${why}, so the portal is read-only. You can view records but cannot add students, record payments, enter marks or create reports. Tap here to subscribe.` : 'The school subscription has ended, so records are read-only. Please tell your school administrator or bursar to subscribe.'; }
   else if (!privileged) return null;
-  else if (state === 'trial') { tone = 'bg-blue-50 text-blue-800'; text = `Free trial: ${daysLeft ?? 0} day${daysLeft === 1 ? '' : 's'} left (ends ${day(status.trialEndsAt)}).`; }
-  else if (state === 'trial_ended') { tone = 'bg-amber-50 text-amber-900'; text = 'Your free trial has ended. Open Billing to pay and keep the portal open.'; }
+  else if (state === 'trial') { tone = 'bg-blue-50 text-blue-800'; text = `Free trial for this term: ${daysLeft ?? 0} day${daysLeft === 1 ? '' : 's'} left (ends ${day(status.trialEndsAt)}). Subscribe before it ends to avoid interruption.`; }
+  else if (state === 'trial_ended') { tone = 'bg-amber-50 text-amber-900'; text = 'Your free trial has ended. Subscribe to keep using the portal.'; }
   else if (state === 'invoice_due') { tone = 'bg-amber-50 text-amber-900'; text = `Invoice ${status.invoiceNo ?? ''} is due on ${day(status.dueAt)}. Open Billing to pay.`; }
   else if (state === 'overdue') { tone = 'bg-red-50 text-red-800'; text = `Invoice ${status.invoiceNo ?? ''} is overdue (was due ${day(status.dueAt)}). The portal becomes read-only soon. Open Billing to pay.`; }
   else if (state === 'paid' && status.expiresAt) { tone = 'bg-emerald-50 text-emerald-800'; text = `Subscription active until ${day(status.expiresAt)}.`; }
@@ -113,92 +115,149 @@ function SubmitPayment({ schoolId, invoice, payee, onDone }: { schoolId: string;
   </div>;
 }
 
-function StepTitle({ n, title, hint }: { n: number; title: string; hint?: string }) {
-  return <div className="mb-3 flex items-center gap-3"><span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-primary text-xs font-bold text-primary-foreground">{n}</span><div><p className="font-semibold leading-tight">{title}</p>{hint && <p className="text-xs text-muted-foreground">{hint}</p>}</div></div>;
-}
+type Section = 'overview' | 'plans' | 'pay' | 'invoices' | 'payments' | 'receipts' | 'usage' | 'methods';
+const SECTIONS: Array<{ key: Section; label: string }> = [
+  { key: 'overview', label: 'Overview' }, { key: 'plans', label: 'Plans' }, { key: 'pay', label: 'Pay' }, { key: 'invoices', label: 'Invoices' },
+  { key: 'payments', label: 'Payment history' }, { key: 'receipts', label: 'Receipts' }, { key: 'usage', label: 'Usage' }, { key: 'methods', label: 'Payment methods' },
+];
+const STATE_LABEL: Record<string, { text: string; tone: 'green' | 'blue' | 'amber' | 'red' | 'muted' }> = {
+  paid: { text: 'Active', tone: 'green' }, trial: { text: 'Free trial', tone: 'blue' }, invoice_due: { text: 'Invoice due', tone: 'amber' },
+  trial_ended: { text: 'Trial ended', tone: 'red' }, expired: { text: 'Expired', tone: 'red' }, overdue: { text: 'Overdue', tone: 'red' }, read_only: { text: 'Read-only', tone: 'red' }, none: { text: 'Not set up', tone: 'muted' },
+};
+const invoiceTone = (status: string) => (status === 'paid' ? 'green' : status === 'unpaid' ? 'amber' : 'muted') as 'green' | 'amber' | 'muted';
+const payTone = (status: string) => (status === 'approved' ? 'green' : status === 'pending' ? 'amber' : 'red') as 'green' | 'amber' | 'red';
 
 export function BillingPage({ schoolId }: { schoolId: string }) {
   const queryClient = useQueryClient();
+  const [location, setLocation] = useLocation();
+  const raw = location.replace(/^\/billing\/?/, '').split('/')[0] as Section;
+  const section: Section = SECTIONS.some((x) => x.key === raw) ? raw : 'overview';
+  const go = (key: Section) => setLocation(key === 'overview' ? '/billing' : `/billing/${key}`);
   const query = useQuery({ queryKey: ['billing', schoolId], queryFn: () => jiibApi<Overview>(`/api/schools/${schoolId}/billing`), retry: 1 });
   const [period, setPeriod] = useState<'term' | 'year'>('term');
   const [picked, setPicked] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [pdfError, setPdfError] = useState('');
+  const [note, setNote] = useState('');
   const refresh = async () => { await Promise.all([queryClient.invalidateQueries({ queryKey: ['billing', schoolId] }), queryClient.invalidateQueries({ queryKey: ['billing-status', schoolId] })]); };
   const o = query.data;
-  const pdf = async (job: () => Promise<void>) => { setPdfError(''); try { await job(); } catch (cause) { setPdfError(cause instanceof Error ? cause.message : 'Could not create the PDF.'); } };
+  const pdf = async (job: () => Promise<void>) => { setError(''); try { await job(); } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not create the PDF.'); } };
   if (query.isLoading) return <p className="text-sm text-muted-foreground">Loading billing…</p>;
   if (!o) return <p className="text-sm text-red-600">{query.error instanceof Error ? query.error.message : 'Could not load billing.'}</p>;
   const open = o.invoices.find((i) => i.status === 'unpaid');
   const waiting = o.payments.filter((x) => x.status === 'pending').length;
+  const approved = o.payments.filter((x) => x.status === 'approved' && x.receipt_no);
   const current = picked || o.billing?.plan || 'starter';
+  const plan = o.billing ? o.plans[o.billing.plan] : undefined;
+  const st = STATE_LABEL[o.access.state] ?? STATE_LABEL.none;
+  const runs = o.access.state === 'trial' ? o.access.trialEndsAt : o.access.expiresAt ?? o.access.trialEndsAt;
   const checkout = async () => {
     setBusy(true); setError('');
-    try { await jiibApi(`/api/schools/${schoolId}/billing/checkout`, { method: 'POST', body: JSON.stringify({ plan: current, period }) }); await refresh(); }
+    try { await jiibApi(`/api/schools/${schoolId}/billing/checkout`, { method: 'POST', body: JSON.stringify({ plan: current, period }) }); await refresh(); go('pay'); }
     catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not create the reference.'); }
     setBusy(false);
   };
-  const card = 'rounded-2xl border border-border bg-card p-4 sm:p-5';
+  const copy = (value: string) => { void navigator.clipboard?.writeText(value); setNote(`Copied ${value}`); setTimeout(() => setNote(''), 1800); };
+  const menu: MenuItem[] = [
+    ...SECTIONS.filter((x) => x.key !== 'overview').map((x) => ({ label: x.label, onClick: () => go(x.key) })),
+    { label: 'Download latest invoice', icon: <Download size={15} />, onClick: () => { const i = open ?? o.invoices[0]; if (i) void pdf(() => invoicePdf(o, i)); else setNote('No invoice yet'); } },
+    { label: 'Refresh', onClick: () => void refresh() },
+  ];
+  const invoiceMenu = (i: Invoice): MenuItem[] => [
+    { label: 'Download invoice (PDF)', icon: <Download size={15} />, onClick: () => void pdf(() => invoicePdf(o, i)) },
+    { label: 'Copy reference', icon: <Copy size={15} />, onClick: () => copy(i.invoice_no) },
+    { label: 'Pay this invoice', icon: <Wallet size={15} />, onClick: () => go('pay'), hidden: i.status !== 'unpaid' },
+  ];
+  const paymentMenu = (x: Payment): MenuItem[] => [
+    { label: 'Download receipt (PDF)', icon: <Receipt size={15} />, onClick: () => void pdf(() => receiptPdf(o, x)), hidden: !(x.status === 'approved' && x.receipt_no) },
+    { label: 'Copy transaction ID', icon: <Copy size={15} />, onClick: () => copy(x.transaction_id) },
+  ];
   const p = o.payee;
-  const runs = o.access.expiresAt ?? o.access.trialEndsAt;
-  return <div className="mx-auto max-w-3xl space-y-5">
-    <div><h1 className="font-display text-2xl font-semibold">Billing</h1><p className="text-sm text-muted-foreground">{o.schoolName} · school code <b className="text-foreground">{o.billing?.school_code ?? '—'}</b></p></div>
+  const learnerPct = plan ? (o.usage.learners / plan.learners) * 100 : 0;
+  const teacherPct = plan?.teachers ? (o.usage.teachers / plan.teachers) * 100 : 0;
+  return <div className="mx-auto max-w-4xl">
+    <PageHead title="Billing" subtitle={<>{o.schoolName} · code <b className="text-foreground">{o.billing?.school_code ?? '—'}</b></>} actions={<DotsMenu items={menu} label="Billing options" />} />
+    <Tabs tabs={SECTIONS.map((x) => ({ key: x.key, label: x.label, count: x.key === 'invoices' && open ? 1 : x.key === 'payments' && waiting ? waiting : undefined }))} active={section} onPick={(k) => go(k as Section)} />
+    {note && <p role="status" className="mb-3 rounded-lg bg-muted px-3 py-2 text-xs font-medium">{note}</p>}
+    {error && <p role="alert" className="mb-3 text-sm text-red-600">{error}</p>}
     <BillingBanner status={o.access} privileged />
-    <div className="grid grid-cols-2 gap-3">
-      <div className={card}><p className="text-xs text-muted-foreground">Current plan</p><p className="text-lg font-semibold">{o.billing ? o.plans[o.billing.plan]?.label : '—'}</p><p className="text-xs text-muted-foreground">{o.usage.learners} learners</p></div>
-      <div className={card}><p className="text-xs text-muted-foreground">{o.access.state === 'trial' ? 'Free trial ends' : 'Subscription runs until'}</p><p className="text-lg font-semibold">{day(runs) || '—'}</p>{o.access.daysLeft != null && o.access.daysLeft >= 0 && <p className="text-xs text-muted-foreground">{o.access.daysLeft} days left</p>}</div>
-    </div>
 
-    <section className={card}>
-      <StepTitle n={1} title="Choose your plan" hint={`For ${o.termKey ? o.termKey.replace('-T', ' · Term ') : 'this term'}. Your subscription end date is worked out for you.`} />
+    {section === 'overview' && <>
+      <KpiStrip items={[
+        { label: 'Status', value: <Pill tone={st.tone}>{st.text}</Pill> },
+        { label: 'Plan', value: plan?.label ?? '—', hint: o.billing?.cycle === 'yearly' ? 'Yearly' : 'Per term' },
+        { label: o.access.state === 'trial' ? 'Trial ends' : 'Runs until', value: day(runs) || '—', hint: o.access.daysLeft != null && o.access.daysLeft >= 0 ? `${o.access.daysLeft} days left` : undefined },
+        { label: 'Amount due', value: open ? ugx(open.amount - open.paid_amount) : 'UGX 0', hint: open ? `Due ${day(open.due_at)}` : 'Nothing owed' },
+      ]} />
+      {(open || o.access.locked || o.access.state === 'trial') && <Surface className="mb-6 p-4"><div className="flex flex-wrap items-center justify-between gap-3"><div><p className="font-semibold">{open ? `Invoice ${open.invoice_no} is waiting` : o.access.locked ? 'Subscribe to unlock your school' : 'Subscribe before your trial ends'}</p><p className="text-sm text-muted-foreground">{open ? 'Pay with your reference, then submit the transaction ID.' : 'Choose a plan and get your payment reference.'}</p></div><button type="button" className={btn} onClick={() => go(open ? 'pay' : 'plans')}>{open ? 'Pay now' : 'Choose a plan'}</button></div></Surface>}
+      <Section title="Usage this term"><Surface><div className="space-y-4 p-4">
+        <div><div className="mb-1 flex justify-between text-sm"><span>Learners</span><span className="text-muted-foreground">{o.usage.learners} / {plan?.learners ?? '—'}</span></div><Meter percent={learnerPct} /></div>
+        {plan?.teachers ? <div><div className="mb-1 flex justify-between text-sm"><span>Teachers</span><span className="text-muted-foreground">{o.usage.teachers} / {plan.teachers}</span></div><Meter percent={teacherPct} /></div> : <p className="text-sm text-muted-foreground">Teachers: unlimited on your plan.</p>}
+      </div></Surface></Section>
+      <Section title="Recent activity" action={<button type="button" className="text-sm font-semibold text-primary" onClick={() => go('payments')}>See all</button>}><Surface>
+        {o.payments.slice(0, 4).map((x) => <Row key={x.id} label={ugx(x.amount)} hint={`${day(x.paid_on)} · ${CHANNEL[x.channel] ?? x.channel}`} value={<Pill tone={payTone(x.status)}>{x.status}</Pill>} action={<DotsMenu items={paymentMenu(x)} />} />)}
+        {!o.payments.length && <Empty icon={<CreditCard size={20} />} title="No payments yet" text="Payments you submit appear here." />}
+      </Surface></Section>
+    </>}
+
+    {section === 'plans' && <Section title="Choose your plan" desc={`For ${o.termKey ? o.termKey.replace('-T', ' · Term ') : 'this term'}. Your end date is worked out for you.`}>
       <div className="mb-4 inline-flex rounded-full bg-muted p-1 text-sm font-semibold">{(['term', 'year'] as const).map((k) => <button key={k} type="button" onClick={() => setPeriod(k)} className={`rounded-full px-4 py-1.5 transition ${period === k ? 'bg-primary text-primary-foreground shadow' : 'text-muted-foreground'}`}>{k === 'term' ? 'This term' : 'Full year'}</button>)}</div>
-      <div className="grid gap-3 sm:grid-cols-3">{Object.entries(o.plans).map(([key, plan]) => {
-        const on = current === key; const fits = o.usage.learners <= plan.learners;
-        const saving = plan.termFee * 3 - plan.yearFee;
+      <div className="grid gap-3 sm:grid-cols-3">{Object.entries(o.plans).map(([key, pl]) => {
+        const on = current === key; const fits = o.usage.learners <= pl.learners; const saving = pl.termFee * 3 - pl.yearFee;
         return <button key={key} type="button" disabled={!fits} onClick={() => setPicked(key)} className={`relative rounded-2xl border-2 p-4 text-left transition ${on ? 'border-primary bg-primary/5 shadow-md' : 'border-border hover:border-primary/40'} ${fits ? '' : 'opacity-40'}`}>
           {key === 'growth' && <span className="absolute -top-2.5 right-3 rounded-full bg-amber-400 px-2 py-0.5 text-[10px] font-bold uppercase text-amber-950">Popular</span>}
-          <p className="font-display text-lg font-semibold">{plan.label}</p>
-          <p className="mt-1 text-xl font-bold">{ugx(period === 'year' ? plan.yearFee : plan.termFee)}</p>
+          <p className="font-display text-lg font-semibold">{pl.label}</p>
+          <p className="mt-1 text-xl font-bold">{ugx(period === 'year' ? pl.yearFee : pl.termFee)}</p>
           <p className="text-xs text-muted-foreground">{period === 'year' ? 'for the full year' : 'per term'}</p>
           {period === 'year' && saving > 0 && <p className="mt-1 text-xs font-semibold text-emerald-700">Save {ugx(saving)}</p>}
-          <ul className="mt-3 space-y-1 text-xs text-muted-foreground"><li>✓ Up to {plan.learners} learners</li><li>✓ {plan.teachers ? `${plan.teachers} teachers` : 'Unlimited teachers'}</li><li>✓ Report cards, marks, finance, SMS</li></ul>
+          <ul className="mt-3 space-y-1 text-xs text-muted-foreground"><li>✓ Up to {pl.learners} learners</li><li>✓ {pl.teachers ? `${pl.teachers} teachers` : 'Unlimited teachers'}</li><li>✓ Report cards, marks, finance, SMS</li></ul>
           {!fits && <p className="mt-2 text-xs font-semibold text-red-600">Too small for {o.usage.learners} learners</p>}
           {on && <span className="absolute right-3 top-3 grid h-5 w-5 place-items-center rounded-full bg-primary text-primary-foreground"><Check size={12} /></span>}
         </button>; })}</div>
-      {error && <p role="alert" className="mt-3 text-sm text-red-600">{error}</p>}
-      <button type="button" disabled={busy} onClick={() => void checkout()} className="mt-4 h-11 w-full rounded-lg bg-primary text-sm font-semibold text-primary-foreground disabled:opacity-50 sm:w-auto sm:px-8">{busy ? 'Please wait…' : open ? 'Update my invoice' : 'Get my payment reference'}</button>
-    </section>
+      <button type="button" disabled={busy} onClick={() => void checkout()} className={`${btn} mt-4`}>{busy ? 'Please wait…' : open ? 'Update my invoice' : 'Get my payment reference'}</button>
+    </Section>}
 
-    {open && <section className={card}>
-      <StepTitle n={2} title="Pay with your reference" hint="Use this exact reference as the reason or narration when you pay." />
-      <div className="rounded-xl bg-[#1a2b5c] p-4 text-white">
-        <p className="text-xs uppercase tracking-wider text-white/60">Payment reference</p>
-        <div className="mt-1 flex flex-wrap items-center justify-between gap-2"><p className="font-mono text-2xl font-bold tracking-wide" data-testid="billing-reference">{open.invoice_no}</p><CopyButton value={open.invoice_no} /></div>
-        <div className="mt-3 flex flex-wrap items-end justify-between gap-2 border-t border-white/15 pt-3"><div><p className="text-xs text-white/60">Amount to pay</p><p className="text-xl font-bold">{ugx(open.amount - open.paid_amount)}</p></div><div className="text-right text-xs text-white/70"><p>{o.plans[open.plan]?.label} · {open.cycle === 'yearly' ? 'Full year' : open.term_key}</p><p>Runs until {day(open.runs_to)} once paid</p></div></div>
-      </div>
-      <div className="mt-4 grid gap-3 sm:grid-cols-3">
-        {p.mtnNumber && <div className="rounded-xl border border-border p-3"><Logo kind="mtn" size="sm" /><p className="mt-2 font-mono text-base font-semibold">{p.mtnNumber}</p><p className="text-xs text-muted-foreground">{p.mtnName}</p></div>}
-        {p.airtelNumber && <div className="rounded-xl border border-border p-3"><Logo kind="airtel" size="sm" /><p className="mt-2 font-mono text-base font-semibold">{p.airtelNumber}</p><p className="text-xs text-muted-foreground">{p.airtelName}</p></div>}
-        {p.bankName && <div className="rounded-xl border border-border p-3"><Logo kind="bank" size="sm" /><p className="mt-2 text-sm font-semibold">{p.bankName}</p><p className="font-mono text-sm">{p.accountNumber}</p><p className="text-xs text-muted-foreground">{p.accountName}</p></div>}
-      </div>
-      {!p.mtnNumber && !p.airtelNumber && !p.bankName && <p className="mt-3 text-sm text-muted-foreground">Payment details will appear here shortly.</p>}
+    {section === 'pay' && (open ? <>
+      <Section title="Your payment reference" desc="Use this exact reference as the reason or narration when you pay.">
+        <div className="rounded-xl bg-[#1a2b5c] p-4 text-white">
+          <p className="text-xs uppercase tracking-wider text-white/60">Payment reference</p>
+          <div className="mt-1 flex flex-wrap items-center justify-between gap-2"><p className="font-mono text-2xl font-bold tracking-wide" data-testid="billing-reference">{open.invoice_no}</p><CopyButton value={open.invoice_no} /></div>
+          <div className="mt-3 flex flex-wrap items-end justify-between gap-2 border-t border-white/15 pt-3"><div><p className="text-xs text-white/60">Amount to pay</p><p className="text-xl font-bold">{ugx(open.amount - open.paid_amount)}</p></div><div className="text-right text-xs text-white/70"><p>{o.plans[open.plan]?.label} · {open.cycle === 'yearly' ? 'Full year' : open.term_key}</p><p>Runs until {day(open.runs_to)} once paid</p></div></div>
+        </div>
+        <button type="button" onClick={() => void pdf(() => invoicePdf(o, open))} className={`${btnGhost} mt-3`}><Download size={14} /> Download invoice</button>
+      </Section>
+      <Section title="Submit your payment" desc="After paying, enter the transaction ID from your receipt or SMS."><Surface className="p-4"><SubmitPayment key={`${open.id}-${waiting}`} schoolId={schoolId} invoice={open} payee={p} onDone={() => void refresh()} /></Surface></Section>
+    </> : <Surface><Empty icon={<Wallet size={20} />} title={waiting ? 'Your payment is waiting for confirmation' : 'Nothing to pay right now'} text={waiting ? 'You will get an SMS and e-mail when it is approved.' : 'Choose a plan to get a payment reference.'} action={!waiting && <button type="button" className={btn} onClick={() => go('plans')}>Choose a plan</button>} /></Surface>)}
+
+    {section === 'invoices' && <Surface>
+      {o.invoices.map((i) => <Row key={i.id} label={<span className="font-mono">{i.invoice_no}</span>} hint={`${i.term_key} · ${o.plans[i.plan]?.label ?? i.plan} · issued ${day(i.issued_at)}`} value={<span className="flex items-center justify-end gap-2">{ugx(i.amount)}<Pill tone={invoiceTone(i.status)}>{i.status}</Pill></span>} action={<DotsMenu items={invoiceMenu(i)} />} />)}
+      {!o.invoices.length && <Empty icon={<FileText size={20} />} title="No invoices yet" text="Your invoices appear here when a term opens or you choose a plan." />}
+    </Surface>}
+
+    {section === 'payments' && <Surface>
+      {o.payments.map((x) => <Row key={x.id} label={<span className="flex items-center gap-2"><Logo kind={x.channel} size="sm" />{ugx(x.amount)}</span>} hint={`${day(x.paid_on)} · ${x.transaction_id}${x.status === 'rejected' && x.note ? ` · ${x.note}` : ''}`} value={<Pill tone={payTone(x.status)}>{x.status === 'pending' ? 'waiting' : x.status}</Pill>} action={<DotsMenu items={paymentMenu(x)} />} />)}
+      {!o.payments.length && <Empty icon={<CreditCard size={20} />} title="No payments yet" />}
+    </Surface>}
+
+    {section === 'receipts' && <Surface>
+      {approved.map((x) => <Row key={x.id} label={<span className="font-mono">{x.receipt_no}</span>} hint={`${day(x.paid_on)} · ${CHANNEL[x.channel] ?? x.channel}`} value={ugx(x.amount)} action={<DotsMenu items={paymentMenu(x)} />} />)}
+      {!approved.length && <Empty icon={<Receipt size={20} />} title="No receipts yet" text="A receipt is created when a payment is approved." />}
+    </Surface>}
+
+    {section === 'usage' && <Section title="Plan usage" desc={`${plan?.label ?? 'Your'} plan`}><Surface><div className="space-y-5 p-4">
+      <div><div className="mb-1 flex justify-between text-sm"><span>Learners this term</span><span className="text-muted-foreground">{o.usage.learners} / {plan?.learners ?? '—'}</span></div><Meter percent={learnerPct} /></div>
+      {plan?.teachers ? <div><div className="mb-1 flex justify-between text-sm"><span>Teachers</span><span className="text-muted-foreground">{o.usage.teachers} / {plan.teachers}</span></div><Meter percent={teacherPct} /></div> : <p className="text-sm text-muted-foreground">Teachers: unlimited.</p>}
+      {learnerPct >= 80 && <p className="rounded-lg bg-amber-500/10 p-3 text-sm">You are close to your learner limit. <button type="button" className="font-semibold text-primary" onClick={() => go('plans')}>Upgrade your plan</button></p>}
+    </div></Surface></Section>}
+
+    {section === 'methods' && <Section title="Where to pay" desc="Always use your payment reference as the reason.">
+      <Surface>
+        {p.mtnNumber && <Row label={<Logo kind="mtn" size="sm" />} hint={p.mtnName} value={<span className="font-mono">{p.mtnNumber}</span>} action={<CopyButton value={p.mtnNumber} />} />}
+        {p.airtelNumber && <Row label={<Logo kind="airtel" size="sm" />} hint={p.airtelName} value={<span className="font-mono">{p.airtelNumber}</span>} action={<CopyButton value={p.airtelNumber} />} />}
+        {p.bankName && <Row label={<Logo kind="bank" size="sm" />} hint={`${p.bankName} · ${p.accountName}`} value={<span className="font-mono">{p.accountNumber}</span>} action={<CopyButton value={p.accountNumber} />} />}
+        {!p.mtnNumber && !p.airtelNumber && !p.bankName && <Empty icon={<Gauge size={20} />} title="Payment details will appear here shortly" />}
+      </Surface>
       {p.note && <p className="mt-3 text-xs text-muted-foreground">{p.note}</p>}
-      <button type="button" onClick={() => void pdf(() => invoicePdf(o, open))} className="mt-3 rounded-lg border border-border px-3 py-1.5 text-xs font-semibold hover:bg-muted">Download invoice</button>
-    </section>}
-
-    {open && <section className={card}>
-      <StepTitle n={3} title="Submit your payment" hint="After paying, enter the transaction ID from your receipt or SMS." />
-      <SubmitPayment key={`${open.id}-${waiting}`} schoolId={schoolId} invoice={open} payee={p} onDone={() => void refresh()} />
-    </section>}
-    {!open && waiting > 0 && <div className="rounded-xl bg-blue-50 p-4 text-sm text-blue-900">Your payment is waiting for confirmation. You will get an SMS and e-mail when it is approved.</div>}
-
-    {pdfError && <p role="alert" className="text-sm text-red-600">{pdfError}</p>}
-    <section className={card}><p className="mb-2 font-semibold">History</p>
-      {o.payments.length || o.invoices.length ? <div className="divide-y divide-border">
-        {o.payments.map((x) => <div key={x.id} className="flex flex-wrap items-center gap-3 py-2.5 text-sm"><Logo kind={x.channel} size="sm" /><div className="min-w-0 flex-1"><b>{ugx(x.amount)}</b> · <span className="font-mono text-xs">{x.transaction_id}</span><p className="text-xs text-muted-foreground">{day(x.paid_on)} · {x.status === 'approved' ? 'Approved' : x.status === 'pending' ? 'Waiting for approval' : `Rejected${x.note ? `: ${x.note}` : ''}`}</p></div>{x.status === 'approved' && x.receipt_no && <button type="button" onClick={() => void pdf(() => receiptPdf(o, x))} className="rounded-lg border border-border px-3 py-1.5 text-xs font-semibold hover:bg-muted">Download receipt</button>}</div>)}
-        {o.invoices.filter((i) => i.status !== 'unpaid').map((i) => <div key={i.id} className="flex flex-wrap items-center gap-3 py-2.5 text-sm"><div className="flex-1"><b className="font-mono">{i.invoice_no}</b> · {i.term_key}<p className="text-xs text-muted-foreground">{ugx(i.amount)} · {i.status}</p></div><button type="button" onClick={() => void pdf(() => invoicePdf(o, i))} className="rounded-lg border border-border px-3 py-1.5 text-xs font-semibold hover:bg-muted">Download invoice</button></div>)}
-      </div> : <p className="text-sm text-muted-foreground">Nothing yet.</p>}
-    </section>
+    </Section>}
   </div>;
 }

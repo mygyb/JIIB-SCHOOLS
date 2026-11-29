@@ -63,6 +63,7 @@ import { OperationsPage } from '@/features/operations';
 import { MarksRegister } from '@/features/marks-register';
 import { TeacherHelp } from '@/features/teacher-help';
 import { BillingBanner, BillingPage, useBillingStatus } from '@/features/billing/billing-page';
+import { SubscribeDialog } from '@/features/billing/subscribe-dialog';
 import { RegisterSchoolPage } from '@/pages/register-school';
 
 const queryClient = new QueryClient();
@@ -217,6 +218,7 @@ function App() {
         <Router />
         <PwaUi />
         <NotificationPrompt />
+        <SubscribeDialog />
         <Toaster />
       </TooltipProvider>
     </QueryClientProvider>
@@ -295,6 +297,7 @@ function Router() {
         <Route path="/signup"><Redirect to="/register-school" /></Route>
         <Route path="/register-school"><RegisterSchoolPage /></Route>
         <Route path="/billing"><AppShell><BillingRoute /></AppShell></Route>
+        <Route path="/billing/:rest*"><AppShell><BillingRoute /></AppShell></Route>
         <Route path="/dashboard"><AppShell><Dashboard /></AppShell></Route>
         <Route path="/students"><AppShell><Students /></AppShell></Route>
         <Route path="/marks"><AppShell><MarksPage /></AppShell></Route>
@@ -753,7 +756,7 @@ function AppShell({ children }: { children: ReactNode }) {
             </div>
           </div>
         </header>
-        <main className="mx-auto w-full max-w-[1440px] p-5 sm:p-8">{!isParent && !isSuperAdmin && location !== '/billing' && <BillingBanner status={billingStatus.data} privileged={!isTeacher} />}{billingStatus.data?.locked && !isSuperAdmin && ['/report-studio', '/print-marksheets'].includes(location) ? <p className="rounded-lg bg-muted p-4 text-sm">Report cards and marksheets cannot be created while the subscription is expired. Open Billing to renew.</p> : children}</main>
+        <main className="mx-auto w-full max-w-[1440px] p-5 sm:p-8">{!isParent && !isSuperAdmin && !location.startsWith('/billing') && <BillingBanner status={billingStatus.data} privileged={!isTeacher} />}{billingStatus.data?.locked && !isSuperAdmin && ['/report-studio', '/print-marksheets'].includes(location) ? <p className="rounded-lg bg-muted p-4 text-sm">Report cards and marksheets cannot be created while the subscription is inactive. <a href="/billing" className="font-semibold text-primary underline">Go to Billing</a> to subscribe.</p> : children}</main>
       </div>
     </div>
   );

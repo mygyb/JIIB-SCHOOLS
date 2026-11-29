@@ -28,6 +28,7 @@ export async function jiibApi<T>(
       if (body.code === "account_blocked") void forceSignOut("blocked");
       if (body.code === "school_suspended") void forceSignOut("suspended");
       message = body.error || body.message || message;
+      if (response.status === 402 && body.code === "read_only") window.dispatchEvent(new CustomEvent("jiib:subscribe-required", { detail: { message } }));
     } catch {
       // Keep the HTTP error if the server did not return JSON.
     }

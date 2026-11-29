@@ -93,6 +93,29 @@ async function openTermFor(schoolId: string, termKey: string | null): Promise<{ 
   return { skipped: "settings were changing" };
 }
 
+/** Every school gets TRIAL_DAYS free when a new term opens. A school already paid past that window keeps its payment; a school with no billing row gets one, with a plan that fits its learners. */
+async function startTermTrial(schoolId: string, termKey: string): Promise<string> {
+  const now = Date.now();
+  const trialEnd = new Date(now + TRIAL_DAYS * 86_400_000).toISOString();
+  const existing = asRows(await supabaseAdminRequest(`/rest/v1/school_billing?school_id=eq.${enc(schoolId)}&select=*&limit=1`).catch(() => []))[0] as unknown as BillingRow | undefined;
+  if (existing?.status === "suspended") return "suspended";
+  if (existing?.status === "active" && existing.expires_at && Date.parse(existing.expires_at) > Date.parse(trialEnd)) return "already paid";
+  if (existing) {
+    await supabaseAdminRequest(`/rest/v1/school_billing?school_id=eq.${enc(schoolId)}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ status: "trial", trial_started_at: new Date(now).toISOString(), trial_ends_at: trialEnd, updated_at: new Date(now).toISOString() }) });
+  } else {
+    const school = asRows(await supabaseAdminRequest(`/rest/v1/schools?id=eq.${enc(schoolId)}&select=name&limit=1`))[0];
+    const taken = new Set(asRows(await supabaseAdminRequest(`/rest/v1/school_billing?select=school_code`).catch(() => [])).map((r) => text(r.school_code)));
+    const used = await usageOf(schoolId, termKey).catch(() => ({ learners: 0, teachers: 0 }));
+    const plan: PlanKey = used.learners > PLANS.growth.learners ? "premium" : used.learners > PLANS.starter.learners ? "growth" : "starter";
+    await supabaseAdminRequest(`/rest/v1/school_billing?on_conflict=school_id`, { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({
+      school_id: schoolId, school_code: schoolCodeFor(text(school?.name) || "School", taken), plan, cycle: "termly", status: "trial",
+      trial_started_at: new Date(now).toISOString(), trial_ends_at: trialEnd, updated_at: new Date(now).toISOString(),
+    }) });
+  }
+  forgetBilling(schoolId); forgetAccess(schoolId);
+  return `trial until ${trialEnd.slice(0, 10)}`;
+}
+
 async function issueInvoice(billing: BillingRow, termKey: string, startDate: string | null) {
   const plan = PLANS[billing.plan] ?? PLANS.starter;
   const n = termKey.match(/T([1-3])$/)?.[1] ?? "1";
@@ -262,7 +285,11 @@ export function registerBillingRoutes(router: IRouter, deps: { authorizeSuperAdm
       await supabaseAdminRequest(`/rest/v1/billing_settings?on_conflict=key`, { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ key: "calendar", value: calendar }) });
       const results: Array<{ schoolId: string; result: string }> = [];
       for (const id of ids) {
-        try { const r = await openTermFor(id, termKey); results.push({ schoolId: id, result: "opened" in r ? `opened ${r.opened}` : `skipped: ${r.skipped}` }); }
+        try {
+          const r = await openTermFor(id, termKey);
+          if ("opened" in r) { const trial = await startTermTrial(id, termKey).catch(() => "trial not set"); results.push({ schoolId: id, result: `opened ${r.opened}, ${trial}` }); }
+          else results.push({ schoolId: id, result: `skipped: ${r.skipped}` });
+        }
         catch (error) { results.push({ schoolId: id, result: `failed: ${error instanceof Error ? error.message.slice(0, 80) : "error"}` }); }
       }
       res.json({ results });
