@@ -2,7 +2,8 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { jiibApi } from '@/lib/jiib-api';
-import { Panel, QueryState, Stat, timeAgo } from './shared';
+import { Panel, QueryState, timeAgo } from './shared';
+import { PageHead } from './ui';
 
 type Overview = {
   problem: string; limitBytes: number; usedBytes: number; lowValueDays: number;
@@ -41,6 +42,7 @@ export function StorageSection() {
     finally { setBusy(false); }
   };
   return <div data-testid="hq-storage" className="space-y-4">
+    <PageHead title="Storage" subtitle="Database space, what uses it, and automatic cleanup" />
     <QueryState query={overview}>
       {data?.problem && <p role="alert" data-testid="hq-storage-problem" className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">{data.problem}</p>}
       <Panel title="Database space">

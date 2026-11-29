@@ -332,7 +332,7 @@ function Router() {
         <Route path="/parent-view"><AppShell><OperationsRoute page="parentView" /></AppShell></Route>
         <Route path={HQ_PATH} component={HqLogin} />
         <Route path="/super-admin" component={SuperAdminPortal} />
-        <Route path="/super-admin/:section" component={SuperAdminPortal} />
+        <Route path="/super-admin/*" component={SuperAdminPortal} />
         <Route component={NotFound} />
       </Switch>
     </ErrorBoundary>

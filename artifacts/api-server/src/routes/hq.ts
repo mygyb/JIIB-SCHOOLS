@@ -259,6 +259,57 @@ router.delete("/hq/accounts/:email/block", async (req, res) => {
   } catch (error) { fail(res, error); }
 });
 
+// ---- Login log: every sign-in, newest first; selected entries (or whole devices) can be deleted ----------------------
+router.get("/hq/logins", async (req, res) => {
+  try {
+    const limit = Math.min(1000, Math.max(1, Number(req.query.limit ?? 400) || 400));
+    const [logins, devices] = await Promise.all([
+      supabaseRequest(req, "jhq_logins", {}, `?select=*&order=at.desc&limit=${limit}`),
+      supabaseRequest(req, "jhq_devices", {}, "?select=device_id,user_label,school_name,device_type,os,browser,is_app&limit=3000"),
+    ]);
+    const byDevice = new Map(asRows(devices).map((row) => [String(row.device_id), row]));
+    res.json(asRows(logins).map((row) => {
+      const device = byDevice.get(String(row.device_id));
+      return {
+        id: String(row.id), deviceId: String(row.device_id), at: String(row.at), email: (row.user_email as string | null) ?? null, role: (row.role as string | null) ?? null, ip: (row.ip as string | null) ?? null,
+        person: (device?.user_label as string | null) ?? null, schoolName: (device?.school_name as string | null) ?? null, deviceType: String(device?.device_type ?? "computer"),
+        os: String(device?.os ?? ""), browser: String(device?.browser ?? ""), isApp: Boolean(device?.is_app),
+      };
+    }));
+  } catch (error) { fail(res, error); }
+});
+
+router.post("/hq/logins/delete", async (req, res) => {
+  try {
+    const body = z.object({ ids: z.array(z.union([z.string(), z.number()])).min(1).max(1000).optional(), olderThanDays: z.number().int().min(0).max(3650).optional(), all: z.boolean().optional() }).parse(req.body);
+    if (body.all) {
+      await supabaseRequest(req, "jhq_logins", { method: "DELETE" }, "?id=gt.0");
+      await audit(req, "Cleared login log", "all entries");
+    } else if (body.olderThanDays !== undefined) {
+      await supabaseRequest(req, "jhq_logins", { method: "DELETE" }, `?at=lt.${encodeURIComponent(new Date(Date.now() - body.olderThanDays * 86_400_000).toISOString())}`);
+      await audit(req, "Cleared login log", `older than ${body.olderThanDays} days`);
+    } else if (body.ids?.length) {
+      const ids = body.ids.map((id) => Number(id)).filter((id) => Number.isFinite(id));
+      if (!ids.length) { res.status(400).json({ error: "Nothing selected." }); return; }
+      await supabaseRequest(req, "jhq_logins", { method: "DELETE" }, `?id=in.(${ids.join(",")})`);
+      await audit(req, "Deleted login entries", `${ids.length} entr${ids.length === 1 ? "y" : "ies"}`);
+    } else { res.status(400).json({ error: "Nothing selected." }); return; }
+    res.json({ ok: true });
+  } catch (error) { fail(res, error); }
+});
+
+// Removes devices from the list together with their login history. A device that signs in again simply reappears.
+router.post("/hq/devices/delete", async (req, res) => {
+  try {
+    const { deviceIds } = z.object({ deviceIds: z.array(z.string().min(1).max(120)).min(1).max(500) }).parse(req.body);
+    const list = encodeURIComponent(deviceIds.map((id) => `"${id.replace(/"/g, "")}"`).join(","));
+    await supabaseRequest(req, "jhq_logins", { method: "DELETE" }, `?device_id=in.(${list})`);
+    await supabaseRequest(req, "jhq_devices", { method: "DELETE" }, `?device_id=in.(${list})`);
+    await audit(req, "Deleted devices", `${deviceIds.length} device${deviceIds.length === 1 ? "" : "s"} and their logins`);
+    res.json({ deleted: deviceIds.length });
+  } catch (error) { fail(res, error); }
+});
+
 router.get("/hq/audit", async (req, res) => {
   try {
     const rows = asRows(await supabaseRequest(req, "jhq_audit", {}, "?select=*&order=at.desc&limit=200"));

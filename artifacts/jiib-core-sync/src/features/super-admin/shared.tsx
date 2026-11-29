@@ -27,7 +27,7 @@ export function useHq() {
   const devices = useQuery({ queryKey: ['hq', 'devices'], queryFn: () => jiibApi<Device[]>('/api/hq/devices'), refetchInterval: 30_000, retry: false });
   const blocked = useQuery({ queryKey: ['hq', 'blocked'], queryFn: () => jiibApi<Blocked[]>('/api/hq/blocked'), retry: false });
   const audit = useQuery({ queryKey: ['hq', 'audit'], queryFn: () => jiibApi<AuditEntry[]>('/api/hq/audit'), retry: false });
-  const inbox = useQuery({ queryKey: ['hq', 'inbox'], queryFn: () => jiibApi<HelpMessage[]>('/api/schools/portfolio/messages'), refetchInterval: 60_000 });
+  const inbox = useQuery({ queryKey: ['hq', 'inbox'], queryFn: () => jiibApi<HelpMessage[]>('/api/schools/portfolio/messages?thread=1'), refetchInterval: 20_000 });
   return { analytics, staff, devices, blocked, audit, inbox };
 }
 export type Hq = ReturnType<typeof useHq>;

@@ -2,7 +2,8 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { jiibApi } from '@/lib/jiib-api';
-import { Badge, Drawer, Panel, QueryState, Stat, timeAgo } from './shared';
+import { Badge, Drawer, Panel, QueryState, timeAgo } from './shared';
+import { KpiStrip, PageHead } from './ui';
 
 type SmsSchool = { id: string; name: string; balance: number; assigned: number; used: number; openRequest: { id: string; amount: number; note: string; by: string; createdAt: string } | null };
 type Overview = { provider: { ok: boolean; balance?: number; error?: string }; schools: SmsSchool[] };
@@ -44,12 +45,13 @@ export function SmsSection() {
   };
 
   return <div data-testid="hq-sms" className="space-y-4">
-    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-      <Stat label="EgoSMS balance" value={data ? (data.provider.ok ? n(data.provider.balance ?? 0) : '—') : '…'} hint={data && !data.provider.ok ? data.provider.error : 'Credits you hold with EgoSMS'} tone={data && !data.provider.ok ? 'text-destructive' : ''} />
-      <Stat label="Held by schools" value={n(totalHeld)} hint="Assigned but not yet used" />
-      <Stat label="Assigned in total" value={n(data?.schools.reduce((t, s) => t + s.assigned, 0) ?? 0)} />
-      <Stat label="Recharge requests" value={requests.length} tone={requests.length ? 'text-amber-600' : ''} hint="Schools waiting" />
-    </div>
+    <PageHead title="SMS" subtitle="Buy SMS credits once, then assign them to schools" />
+    <KpiStrip items={[
+      { label: 'EgoSMS balance', value: data ? (data.provider.ok ? n(data.provider.balance ?? 0) : '—') : '…', hint: data && !data.provider.ok ? data.provider.error : 'Credits you hold', tone: data && !data.provider.ok ? 'text-destructive' : '' },
+      { label: 'Held by schools', value: n(totalHeld), hint: 'Assigned, not yet used' },
+      { label: 'Assigned in total', value: n(data?.schools.reduce((t, s) => t + s.assigned, 0) ?? 0) },
+      { label: 'Recharge requests', value: requests.length, tone: requests.length ? 'text-amber-600' : '', hint: 'Schools waiting' },
+    ]} />
     {done && <p role="status" data-testid="hq-sms-done" className="rounded-xl border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-900">{done}</p>}
     {requests.length > 0 && <Panel title="Schools asking for SMS">
       <ul className="divide-y divide-border">{requests.map((s) => <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm">

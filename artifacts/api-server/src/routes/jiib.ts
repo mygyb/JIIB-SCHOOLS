@@ -1054,7 +1054,7 @@ router.get("/schools/portfolio/messages", async (req, res) => {
     ]);
     const schoolNames = new Map(asRows(schoolRows).map((row) => [String(row.id), String(row.name ?? "")]));
     res.json(asRows(messageRows)
-      .filter((row) => row.direction !== "out" && String(row.message ?? "").toLowerCase().startsWith("[system administrator help]"))
+      .filter((row) => (req.query.thread === "1" || row.direction !== "out") && String(row.message ?? "").toLowerCase().startsWith("[system administrator help]"))
       .map((row) => ({
         ...mapMessage(row),
         schoolName: schoolNames.get(String(row.school_id)) ?? "Unknown school",
