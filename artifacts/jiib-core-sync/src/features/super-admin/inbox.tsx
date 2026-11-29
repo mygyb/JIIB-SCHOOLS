@@ -1,4 +1,5 @@
 // Inbox laid out like a chat app: every school has its own chat, with a badge for unread messages, mute, pin and archive.
+import { SearchBox } from '@/components/search-box';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Archive, ArrowLeft, BellOff, Building2, Megaphone, Pin, Search, Send, Volume2 } from 'lucide-react';
@@ -40,7 +41,7 @@ export function InboxPage({ hq }: { hq: Hq }) {
   const listPane = <div className={`${active ? 'hidden md:flex' : 'flex'} h-full w-full flex-col border-r border-border bg-card md:w-[360px] md:shrink-0`}>
     <div className="space-y-3 p-3">
       <h1 className="px-1 font-display text-xl font-semibold">Chats</h1>
-      <label className="relative block"><Search size={15} className="absolute left-3 top-3 text-muted-foreground" aria-hidden="true" /><input aria-label="Search chats" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search schools" className={`${inputCls} rounded-full bg-muted pl-9`} /></label>
+      <SearchBox className="" label="Search chats" value={search} onChange={setSearch} placeholder="Search schools" />
     </div>
     <div className="min-h-0 flex-1 overflow-y-auto">
       {!showArchived && <button type="button" onClick={() => go('inbox/announce')} className={`flex w-full items-center gap-3 px-3 py-3 text-left transition hover:bg-muted/60 ${active === 'announce' ? 'bg-muted' : ''}`}>
@@ -67,7 +68,7 @@ export function InboxPage({ hq }: { hq: Hq }) {
         : <div className="m-auto max-w-sm px-6 text-center"><span className="mx-auto mb-4 grid h-16 w-16 place-items-center rounded-full bg-primary/10 text-primary"><Building2 size={28} /></span><p className="font-display text-lg font-semibold">J-SCHOOLS Inbox</p><p className="mt-1 text-sm text-muted-foreground">Pick a school to read its help requests and reply, or send an announcement to many schools at once.</p></div>}
   </div>;
 
-  return <div className="flex h-[calc(100dvh-3.5rem-4rem)] lg:h-[calc(100dvh-3.5rem)]" data-testid="hq-inbox">{listPane}{chatPane}</div>;
+  return <div className={`flex ${active ? 'h-[calc(100dvh-3.5rem)]' : 'h-[calc(100dvh-3.5rem-5.5rem)]'} lg:h-[calc(100dvh-3.5rem)]`} data-testid="hq-inbox">{listPane}{chatPane}</div>;
 }
 
 function ChatMenu({ id, prefs, toggle, go, onMarkUnread }: { id: string; prefs: ReturnType<typeof useInboxPrefs>['prefs']; toggle: ReturnType<typeof useInboxPrefs>['toggle']; go: (to: string) => void; onMarkUnread: () => void }) {

@@ -1,4 +1,5 @@
 // Everyone who signs in to a school: one clean list with search, filters and a three-dots menu per person.
+import { SearchBox } from '@/components/search-box';
 import { useState } from 'react';
 import { Ban, Building2, CheckCircle2, Search, ShieldAlert, Smartphone, UsersRound } from 'lucide-react';
 import { useDeviceActions } from './devices';
@@ -27,7 +28,7 @@ export function UsersTable({ hq, schoolId }: { hq: Hq; schoolId?: string }) {
   if (hq.staff.isLoading) return <Spinner />;
   return <>
     <div className="mb-3 flex flex-wrap gap-2">
-      <label className="relative min-w-[220px] flex-1"><Search size={15} className="absolute left-3 top-3 text-muted-foreground" aria-hidden="true" /><input aria-label="Search users" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name, email or school" className={`${inputCls} pl-9`} /></label>
+      <SearchBox className="min-w-[220px] flex-1" label="Search users" value={search} onChange={setSearch} placeholder="Search name, email or school" />
       <select aria-label="Role" value={role} onChange={(e) => setRole(e.target.value)} className={`${inputCls} w-auto`}><option value="">All roles</option>{Object.entries(ROLE_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
     </div>
     {actions.error && <Notice tone="error">{actions.error}</Notice>}

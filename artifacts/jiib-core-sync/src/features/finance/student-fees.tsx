@@ -1,4 +1,5 @@
 // /finance/accounts — every student's fees, paid and balance; open one to set Day/Boarding, a custom structure and see receipts.
+import { SearchBox } from '@/components/search-box';
 import { compareClasses } from '@/lib/school-data';
 import { useState } from 'react';
 import { Link, useLocation } from 'wouter';
@@ -44,7 +45,7 @@ export function StudentFees() {
     <FinanceTabs location={location} canEdit={fin.canEdit} />
     {accounts.data && <div className="mb-4 grid grid-cols-3 gap-3"><Stat label="Expected" value={ugx(accounts.data.totals.expected)} /><Stat label="Paid" value={ugx(accounts.data.totals.collected)} tone="text-primary" /><Stat label="Owing" value={ugx(accounts.data.totals.outstanding)} tone={accounts.data.totals.outstanding > 0 ? 'text-destructive' : ''} note={`${accounts.data.totals.defaulters} students`} /></div>}
     <div className="mb-3 flex flex-wrap gap-2">
-      <label className="relative min-w-[12rem] flex-1"><Search size={15} className="absolute left-3 top-3.5 text-muted-foreground" /><input aria-label="Search students" data-testid="input-search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search by name" className="h-11 w-full rounded-lg border border-border bg-card pl-9 pr-3 text-sm" /></label>
+      <SearchBox className="min-w-[12rem] flex-1" label="Search students" testId="input-search" value={search} onChange={setSearch} placeholder="Search by name" />
       <select aria-label="Class" data-testid="filter-class" value={className} onChange={(event) => setClassName(event.target.value)} className="h-11 rounded-lg border border-border bg-card px-3 text-sm"><option value="">All classes</option>{classes.map((name) => <option key={name} value={name}>{name || 'No class'}</option>)}</select>
       <select aria-label="Day or boarding" data-testid="filter-type" value={type} onChange={(event) => setType(event.target.value)} className="h-11 rounded-lg border border-border bg-card px-3 text-sm"><option value="">Day &amp; Boarding</option><option value="day">Day</option><option value="boarding">Boarding</option></select>
       <select aria-label="Fee status" data-testid="filter-status" value={status} onChange={(event) => setStatus(event.target.value)} className="h-11 rounded-lg border border-border bg-card px-3 text-sm"><option value="">All students</option><option value="owing">Owing</option><option value="cleared">Fully paid</option><option value="nostructure">No fee structure</option></select>

@@ -1,4 +1,5 @@
 // Devices and the login log. Pick any rows with the checkboxes and delete them; the three-dots menu has the other actions.
+import { SearchBox } from '@/components/search-box';
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Ban, Eraser, LogOut, Search, ShieldAlert, Trash2 } from 'lucide-react';
@@ -54,7 +55,7 @@ export function DevicesPanel({ hq, schoolId }: { hq: Hq; schoolId?: string }) {
   return <>
     {hq.devices.isError && <Notice tone="info"><strong>Device tracking is not switched on yet.</strong> Run hq-setup.sql once in the Supabase SQL editor, then refresh.</Notice>}
     <div className="mb-3 flex flex-wrap items-center gap-2">
-      <label className="relative min-w-[220px] flex-1"><Search size={15} className="absolute left-3 top-3 text-muted-foreground" aria-hidden="true" /><input aria-label="Search devices" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name, email, school, IP" className={`${inputCls} pl-9`} /></label>
+      <SearchBox className="min-w-[220px] flex-1" label="Search devices" value={search} onChange={setSearch} placeholder="Search name, email, school, IP" />
       <div className="flex gap-1.5 overflow-x-auto">{chips.map(([key, label]) => <button key={key} type="button" onClick={() => setStatus(key)} className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold ${status === key ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground hover:text-foreground'}`}>{label}</button>)}</div>
     </div>
     {picked.length > 0 && <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/30 bg-primary/5 px-4 py-2.5"><span className="text-sm font-semibold">{picked.length} selected</span><div className="flex gap-2"><button type="button" className={btnGhost} onClick={() => setPicked([])}>Clear</button><button type="button" className={btnDanger} onClick={() => setConfirmDelete(picked)}><Trash2 size={15} />Delete</button></div></div>}
@@ -113,7 +114,7 @@ function LoginLog({ hq }: { hq: Hq }) {
   void hq;
   return <>
     <div className="mb-3 flex flex-wrap items-center gap-2">
-      <label className="relative min-w-[220px] flex-1"><Search size={15} className="absolute left-3 top-3 text-muted-foreground" aria-hidden="true" /><input aria-label="Search the login log" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name, email, school, IP" className={`${inputCls} pl-9`} /></label>
+      <SearchBox className="min-w-[220px] flex-1" label="Search the login log" value={search} onChange={setSearch} placeholder="Search name, email, school, IP" />
       <DotsMenu label="Clean up the log" items={[
         { label: 'Delete entries older than 30 days', icon: <Eraser size={16} />, onClick: () => setConfirm({ title: 'Delete entries older than 30 days?', text: 'Older sign-in entries are removed from the log. This cannot be undone.', run: () => void actions.deleteLogins({ olderThanDays: 30 }) }) },
         { label: 'Clear the whole log', icon: <Trash2 size={16} />, danger: true, onClick: () => setConfirm({ title: 'Clear the whole login log?', text: 'Every sign-in entry is deleted. This cannot be undone.', run: () => void actions.deleteLogins({ all: true }).then(done) }) },
