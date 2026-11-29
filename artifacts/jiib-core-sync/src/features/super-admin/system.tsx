@@ -11,7 +11,7 @@ const FEATURES = [
   ['Push notifications', 'Phone alerts for staff, bursars and parents'], ['Billing & plans', 'Trials, plans, invoices, payments and read-only locking'],
   ['Installable app', 'Works on phones and computers, and updates itself'], ['Device & login control', 'See devices, sign people out, block accounts'],
 ] as const;
-const VERSION = '2.0';
+const VERSION = '8.2.1';
 
 export function SystemPage({ hq }: { hq: Hq }) {
   const health = useHealthCheck({ query: { queryKey: getHealthCheckQueryKey() } });
