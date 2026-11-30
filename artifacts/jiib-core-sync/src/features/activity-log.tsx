@@ -23,7 +23,7 @@ const timeLabel = (iso: string) => new Intl.DateTimeFormat('en', { hour: 'numeri
 
 const chip = (active: boolean) => `h-9 rounded-lg border px-3 text-xs font-semibold transition ${active ? 'border-primary/40 bg-primary/10 text-primary' : 'border-border bg-card text-muted-foreground hover:bg-muted'}`;
 
-export function ActivityLog({ school }: { school: School }) {
+export function ActivityLog({ school, flush = false }: { school: School; flush?: boolean }) {
   const [kind, setKind] = useState<'all' | 'login' | 'marks'>('all');
   const [days, setDays] = useState<number>(7);
   const [teacher, setTeacher] = useState('');
@@ -46,7 +46,7 @@ export function ActivityLog({ school }: { school: School }) {
   }, [visible, shown]);
 
   return (
-    <section data-testid="activity-log" aria-labelledby="activity-title" className="mt-5 rounded-2xl border border-border bg-card p-5 sm:p-6">
+    <section data-testid="activity-log" aria-labelledby="activity-title" className={`${flush ? '' : 'mt-5 '}rounded-2xl border border-border bg-card p-5 sm:p-6`}>
       <div className="flex items-start justify-between gap-3">
         <div>
           <h3 id="activity-title" className="font-display text-lg font-semibold">Teacher activity</h3>

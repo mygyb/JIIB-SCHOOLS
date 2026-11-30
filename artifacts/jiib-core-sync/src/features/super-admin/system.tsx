@@ -4,14 +4,14 @@ import { Boxes, CheckCircle2, CircleAlert } from 'lucide-react';
 import type { Hq } from './shared';
 import { KpiStrip, PageHead, Pill, Row, Section, Spinner } from './ui';
 
-const FEATURES = [
+export const FEATURES = [
   ['Marks & report cards', 'Termly marks, grading, class lists and printable report cards'], ['Primary and secondary portals', 'Each school uses the portal that fits its level'],
   ['Fees & receipts', 'Bursar finance records, receipts, balances and defaulters'], ['SchoolPay integration', 'Payments through SchoolPay are recorded automatically'],
   ['SMS', 'Announcements and fee reminders from assigned SMS credits'], ['Parent portal', 'Parents follow results, fees and chat with the school'],
   ['Push notifications', 'Phone alerts for staff, bursars and parents'], ['Billing & plans', 'Trials, plans, invoices, payments and read-only locking'],
   ['Installable app', 'Works on phones and computers, and updates itself'], ['Device & login control', 'See devices, sign people out, block accounts'],
 ] as const;
-const VERSION = '8.2.1';
+export const VERSION = '8.2.1';
 
 export function SystemPage({ hq }: { hq: Hq }) {
   const health = useHealthCheck({ query: { queryKey: getHealthCheckQueryKey() } });

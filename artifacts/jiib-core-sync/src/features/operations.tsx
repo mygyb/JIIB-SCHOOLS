@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 're
 import { LogoLoader } from '@/components/logo-loader';
 import { Bar } from 'react-chartjs-2';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Archive, ArrowRight, CalendarDays, Check, Download, LockKeyhole, Megaphone, MessageSquare, Pencil, Plus, Printer, Send, ShieldCheck, Trash2, UsersRound, X } from 'lucide-react';
+import { Archive, ArrowRight, Award, BookOpen, Building2, CalendarDays, Check, ClipboardCheck, Download, GraduationCap, Home, ListChecks, LockKeyhole, Megaphone, MessageSquare, Pencil, Plus, Printer, Send, ShieldCheck, Trash2, UsersRound, X } from 'lucide-react';
 import {
   getGetSchoolConfigQueryKey,
   getListMarksQueryKey,
@@ -27,7 +27,8 @@ import { ActivityLog } from '@/features/activity-log';
 import { previewRescale, RescaleHistory, RescalePanel, type RescalePreview } from '@/features/rescale-marks';
 import { supabase } from '@/lib/supabase';
 import { getAccountDarkMode, setAccountDarkMode } from '@/lib/account-preferences';
-import { Link } from 'wouter';
+import { Link, useLocation } from 'wouter';
+import { BackHead, Item, List, ListHead, Switch } from '@/features/admin/kit';
 import { ALevelFields, aLevelSummary, defaultALevel } from '@/features/alevel-subject';
 import { PromotionWizard } from '@/features/promotion-wizard';
 import { OptionalSubjectsCard } from '@/features/optional-subjects-card';
@@ -63,6 +64,7 @@ type Page =
   | 'schoolEvents'
   | 'schoolSettings'
   | 'systemSettings'
+  | 'activityLog'
   | 'parentView';
 
 type Config = Record<string, unknown>;
@@ -989,7 +991,7 @@ function PublishDeadline({ school }: { school: School }) {
   </div>;
 }
 
-function ALevelToggleCard({ school, config }: { school: School; config: SchoolConfig }) {
+function ALevelToggleRow({ school, config }: { school: School; config: SchoolConfig }) {
   const queryClient = useQueryClient();
   const enabled = isALevelEnabled(config);
   const [busy, setBusy] = useState(false);
@@ -1006,20 +1008,10 @@ function ALevelToggleCard({ school, config }: { school: School; config: SchoolCo
       setBusy(false);
     }
   };
-  return <ShellCard className="max-w-2xl" >
-    <div className="flex items-start justify-between gap-4">
-      <div>
-        <h3 className="font-display text-lg font-semibold">A-Level (S.5 and S.6)</h3>
-        <p className="mt-1 text-sm leading-5 text-muted-foreground">Switch this on if the school teaches A-Level. A-Level options then appear for S.5 and S.6 classes, starting with each subject's papers in Manage subjects. Switching it off hides them again and keeps what you set up.</p>
-      </div>
-      <button type="button" role="switch" aria-checked={enabled} aria-label="Enable A-Level" data-testid="switch-alevel" disabled={busy} onClick={() => void change(!enabled)}
-        className={`relative mt-1 h-7 w-12 shrink-0 rounded-full transition-colors disabled:opacity-60 ${enabled ? 'bg-primary' : 'bg-muted-foreground/30'}`}>
-        <span className={`absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-all ${enabled ? 'left-[1.4rem]' : 'left-0.5'}`} />
-      </button>
-    </div>
-    {enabled && <p data-testid="text-alevel-next" className="mt-3 rounded-lg bg-muted/50 p-3 text-xs text-muted-foreground">Next: in Manage subjects, add your S.5 and S.6 classes and set up each subject's category and papers.</p>}
-    {error && <p role="alert" className="mt-3 text-sm text-destructive">{error}</p>}
-  </ShellCard>;
+  return <>
+    <Item icon={<GraduationCap size={19} />} title="A-Level" hint={enabled ? 'On · S.5 and S.6' : 'Off'} tone="bg-violet-500/15 text-violet-600" trailing={<Switch on={enabled} busy={busy} onChange={(next) => void change(next)} label="Enable A-Level" />} onClick={() => void change(!enabled)} />
+    {error && <p role="alert" className="border-b border-border px-4 py-2 text-xs text-destructive">{error}</p>}
+  </>;
 }
 
 function SchoolSettings({ school }: { school: School }) {
@@ -1112,9 +1104,10 @@ function SchoolSettings({ school }: { school: School }) {
     }
   };
 
-  return <div className="fade-up">
-    <SectionHeading eyebrow="Settings" title="School settings" body="Manage the school's identity and the assessment structure shared by its staff." />
-    <div className="grid gap-5">
+  const primary = isPrimarySchool(school);
+  const [location, go] = useLocation();
+  const section = location.replace(/^\/school-settings\/?/, '').replace(/^\/settings\/?/, '').split('/')[0];
+  const profileCard = (
       <ShellCard className="max-w-2xl">
         <SchoolBadgeField school={school} />
         <div className="grid gap-4 sm:grid-cols-2">
@@ -1125,9 +1118,8 @@ function SchoolSettings({ school }: { school: School }) {
         </div>
         <button data-testid="button-save-school-profile" onClick={() => config.save({ ...config.data, settings: { ...settings, address, phone } })} className="mt-5 inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground"><Check size={15} /> Save school profile</button>
       </ShellCard>
-      <HousesCard schoolId={school.id} />
-      {!isPrimarySchool(school) && <OptionalSubjectsCard schoolId={school.id} config={config.data as SchoolConfig} />}
-      {!isPrimarySchool(school) && <ALevelToggleCard school={school} config={config.data as SchoolConfig} />}
+  );
+  const assessmentCard = (
       <ShellCard>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div><h3 className="font-display text-lg font-semibold">Assessment structure</h3><p className="mt-1 max-w-2xl text-sm leading-5 text-muted-foreground">Choose the assessments this school uses, and set the name and maximum score for each. These settings are shared with all school accounts.</p></div>
@@ -1193,8 +1185,35 @@ function SchoolSettings({ school }: { school: School }) {
           }}
         />
       </ShellCard>
-      <AssessedSubjectsCard config={config} />
-    </div>
+  );
+  const pages: Record<string, { title: string; node: ReactNode }> = {
+    profile: { title: 'School profile', node: profileCard },
+    houses: { title: 'Houses', node: <HousesCard schoolId={school.id} /> },
+    optional: { title: 'Optional subjects', node: <OptionalSubjectsCard schoolId={school.id} config={config.data as SchoolConfig} /> },
+    assessment: { title: 'Assessment structure', node: assessmentCard },
+    assessed: { title: 'Assessed subjects', node: <AssessedSubjectsCard config={config} /> },
+  };
+  if (section && pages[section] && !(primary && section === 'optional')) {
+    return <div className="fade-up mx-auto max-w-4xl"><BackHead title={pages[section].title} back="/school-settings" />{pages[section].node}</div>;
+  }
+  return <div className="fade-up mx-auto max-w-2xl">
+    <ListHead title="School settings" />
+    <List>
+      <Item icon={<Building2 size={19} />} title="School profile" hint={school.name} to="/school-settings/profile" />
+      <Item icon={<Home size={19} />} title="Houses" to="/school-settings/houses" tone="bg-amber-500/15 text-amber-600" />
+      {!primary && <Item icon={<BookOpen size={19} />} title="Optional subjects" to="/school-settings/optional" tone="bg-sky-500/15 text-sky-600" />}
+      {!primary && <ALevelToggleRow school={school} config={config.data as SchoolConfig} />}
+    </List>
+    <List>
+      <Item icon={<ListChecks size={19} />} title="Assessment structure" to="/school-settings/assessment" tone="bg-emerald-500/15 text-emerald-600" />
+      <Item icon={<ClipboardCheck size={19} />} title="Assessed subjects" to="/school-settings/assessed" tone="bg-emerald-500/15 text-emerald-600" />
+      <Item icon={<Award size={19} />} title="Grading system" to="/grading-system" tone="bg-violet-500/15 text-violet-600" />
+    </List>
+    <List>
+      <Item icon={<CalendarDays size={19} />} title="Terms" to="/term-management" tone="bg-muted text-muted-foreground" />
+      <Item icon={<Send size={19} />} title="Publish deadline" to="/publish-deadline" tone="bg-muted text-muted-foreground" />
+      <Item icon={<Megaphone size={19} />} title="School events" to="/school-events" tone="bg-muted text-muted-foreground" />
+    </List>
   </div>;
 }
 
@@ -1269,7 +1288,7 @@ function SystemSettings({ school }: { school: School }) {
   const [dark, setDark] = useState(() => getAccountDarkMode(email));
   const toggleDark = () => { const next = !dark; setDark(next); setAccountDarkMode(email, next); };
   const exportBackup = () => { const blob = new Blob([JSON.stringify({ school, config: config.data, exportedAt: new Date().toISOString() }, null, 2)], { type: 'application/json' }); const url = URL.createObjectURL(blob); const anchor = document.createElement('a'); anchor.href = url; anchor.download = `${school.slug}-backup.json`; anchor.click(); URL.revokeObjectURL(url); };
-  return <div className="fade-up"><SectionHeading eyebrow="Settings" title="System settings" body="Control local preferences, configuration backups, and account security." /><div className="grid gap-5 lg:grid-cols-2"><ShellCard><div className="flex items-center gap-3"><ShieldCheck className="text-primary" size={20} /><div><h3 className="font-display text-lg font-semibold">Workspace preferences</h3><p className="mt-1 text-sm text-muted-foreground">These preferences apply to this browser.</p></div></div><button data-testid="button-toggle-dark-mode" onClick={toggleDark} className="mt-6 flex w-full items-center justify-between rounded-xl border border-border p-4 text-left hover:bg-muted"><span><span className="block text-sm font-semibold">Dark mode</span><span className="mt-1 block text-xs text-muted-foreground">{dark ? 'On' : 'Off'}</span></span><span className={`h-6 w-11 rounded-full p-1 transition ${dark ? 'bg-primary' : 'bg-muted'}`}><span className={`block h-4 w-4 rounded-full bg-white transition ${dark ? 'translate-x-5' : ''}`} /></span></button><button data-testid="button-export-backup" onClick={exportBackup} className="mt-3 inline-flex items-center gap-2 rounded-lg border border-border px-4 py-2.5 text-sm font-semibold hover:bg-muted"><Download size={15} /> Export configuration backup</button></ShellCard><ShellCard><div className="flex items-center gap-3"><LockKeyhole className="text-primary" size={20} /><div><h3 className="font-display text-lg font-semibold">Account security</h3><p className="mt-1 text-sm text-muted-foreground">Staff access requires a verified Supabase account and an assigned school role. Parent portal access is verified against a student's family phone number.</p></div></div></ShellCard></div><ActivityLog school={school} /></div>;
+  return <div className="fade-up"><div className="grid gap-5 lg:grid-cols-2"><ShellCard><div className="flex items-center gap-3"><ShieldCheck className="text-primary" size={20} /><div><h3 className="font-display text-lg font-semibold">Workspace preferences</h3><p className="mt-1 text-sm text-muted-foreground">These preferences apply to this browser.</p></div></div><button data-testid="button-toggle-dark-mode" onClick={toggleDark} className="mt-6 flex w-full items-center justify-between rounded-xl border border-border p-4 text-left hover:bg-muted"><span><span className="block text-sm font-semibold">Dark mode</span><span className="mt-1 block text-xs text-muted-foreground">{dark ? 'On' : 'Off'}</span></span><span className={`h-6 w-11 rounded-full p-1 transition ${dark ? 'bg-primary' : 'bg-muted'}`}><span className={`block h-4 w-4 rounded-full bg-white transition ${dark ? 'translate-x-5' : ''}`} /></span></button><button data-testid="button-export-backup" onClick={exportBackup} className="mt-3 inline-flex items-center gap-2 rounded-lg border border-border px-4 py-2.5 text-sm font-semibold hover:bg-muted"><Download size={15} /> Export configuration backup</button></ShellCard><ShellCard><div className="flex items-center gap-3"><LockKeyhole className="text-primary" size={20} /><div><h3 className="font-display text-lg font-semibold">Account security</h3><p className="mt-1 text-sm text-muted-foreground">Staff access requires a verified Supabase account and an assigned school role. Parent portal access is verified against a student's family phone number.</p></div></div></ShellCard></div></div>;
 }
 
 export function OperationsPage({ page, school }: { page: Page; school: School }) {
@@ -1292,6 +1311,7 @@ export function OperationsPage({ page, school }: { page: Page; school: School })
     case 'schoolEvents': return <SchoolEvents school={school} />;
     case 'schoolSettings': return <SchoolSettings school={school} />;
     case 'systemSettings': return <SystemSettings school={school} />;
+    case 'activityLog': return <ActivityLog school={school} flush />;
     case 'parentView': return <PrintMarksheets school={school} report />;
     default: return null;
   }
