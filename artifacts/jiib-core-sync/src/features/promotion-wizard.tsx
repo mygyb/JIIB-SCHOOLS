@@ -43,6 +43,13 @@ export function PromotionWizard({ school }: { school: School }) {
     enabled: Boolean(from),
     queryFn: () => jiibApi<Person[]>(`/api/schools/${encodeURIComponent(school.id)}/students?className=${encodeURIComponent(from)}`),
   });
+  const destination = useQuery({
+    queryKey: ['promotion-destination', school.id, to],
+    enabled: Boolean(to) && !/^leavers/i.test(to),
+    queryFn: () => jiibApi<Person[]>(`/api/schools/${encodeURIComponent(school.id)}/students?className=${encodeURIComponent(to)}`),
+  });
+  const replaced = destination.data?.length ?? 0;
+  const oLevelEnd = /^s(enior)?[\s.]*4(?!\d)/i.test(from) && /^s(enior)?[\s.]*[56](?!\d)/i.test(to);
   const roster = students.data ?? [];
   const promoting = roster.filter((student) => (action[student.id] ?? 'promote') === 'promote');
   const toSubjects = to ? subjectNames(config, to) : [];
@@ -54,7 +61,7 @@ export function PromotionWizard({ school }: { school: School }) {
 
   // Primary: pupils finishing P.7 leave the school. They move into a "Leavers <year>" group so their records are kept.
   const leaversFor = (className: string) => (isPrimarySchool(school) && primaryStage(className) === 'ple' ? `Leavers ${new Date().getFullYear()}` : '');
-  const suggestNext = (className: string) => classes.find((item) => classLevel(item) === classLevel(className) + 1) ?? leaversFor(className);
+  const suggestNext = (className: string) => (!isPrimarySchool(school) && /^s(enior)?[\s.]*4(?!\d)/i.test(className) ? '' : classes.find((item) => classLevel(item) === classLevel(className) + 1) ?? leaversFor(className));
   const chooseFrom = (value: string) => { setFrom(value); setTo(suggestNext(value)); setAction({}); setChosen({}); setEnrol({}); setError(''); };
 
   // Subjects / enrolment each promoted student starts with: what they had, where it still applies.
@@ -81,6 +88,7 @@ export function PromotionWizard({ school }: { school: School }) {
   const blocking = aLevelDestination && (!combinations.length || promoting.some((student) => !enrol[student.id]?.combination));
 
   const submit = async () => {
+    if (replaced > 0 && !/^leavers/i.test(to) && !window.confirm(`${replaced} student${replaced === 1 ? '' : 's'} in ${to} will be deleted permanently. Continue?`)) return;
     setBusy(true); setError('');
     try {
       const result = await jiibApi<{ promoted: number; stayed: number; config: ConfigEnvelope }>(`/api/schools/${encodeURIComponent(school.id)}/promotion`, {
@@ -107,7 +115,7 @@ export function PromotionWizard({ school }: { school: School }) {
   };
 
   const reset = () => { setStep(0); setFrom(''); setTo(''); setAction({}); setChosen({}); setEnrol({}); setDone(null); setError(''); };
-  const canNext = stepName === 'Classes' ? Boolean(from && to && from !== to) && roster.length > 0 && !students.isLoading
+  const canNext = stepName === 'Classes' ? Boolean(from && to && from !== to) && !oLevelEnd && roster.length > 0 && !students.isLoading
     : stepName === 'Students' ? promoting.length > 0 : true;
   const goNext = () => { if (steps[step + 1] === 'Subjects' || steps[step + 1] === 'Streams') prepare(); setStep(step + 1); setError(''); };
 
@@ -120,7 +128,7 @@ export function PromotionWizard({ school }: { school: School }) {
   return <div className="fade-up" data-testid="promotion-wizard">
     <p className="mb-2 text-[10px] font-bold uppercase tracking-[.22em] text-primary">Academics & marks</p>
     <h2 className="font-display text-3xl font-semibold tracking-[-.035em] sm:text-4xl">Promote students</h2>
-    <p className="mt-2 max-w-2xl text-sm text-muted-foreground">Move a class up at the end of the year. Marks stay with the term they were entered in, and every promotion can be undone for {UNDO_DAYS} days.</p>
+    <p className="mt-2 max-w-2xl text-sm text-muted-foreground">Move a class up at the end of the year. Whoever is in the class you move into is deleted permanently. Marks stay with the term they were entered in, and moving students back can be undone for {UNDO_DAYS} days.</p>
 
     {done
       ? <div data-testid="promotion-done" className="mt-6 rounded-2xl border border-border bg-card p-6 text-center">
@@ -143,6 +151,8 @@ export function PromotionWizard({ school }: { school: School }) {
             <label><span className={label}>Into</span>
               <select data-testid="select-promote-to" value={to} disabled={!from} onChange={(event) => { setTo(event.target.value); setChosen({}); setEnrol({}); }} className={`${select} disabled:opacity-60`}><option value="">Choose a class</option>{classes.filter((name) => name !== from).map((name) => <option key={name} value={name}>{name}</option>)}{leaversFor(from) && !classes.includes(leaversFor(from)) && <option value={leaversFor(from)}>{leaversFor(from)} (completed P.7)</option>}</select></label>
             {from && <p className="text-sm text-muted-foreground sm:col-span-2" data-testid="promote-count">{students.isLoading ? 'Counting students…' : `${roster.length} ${roster.length === 1 ? 'student' : 'students'} in ${from}.`}{from && to && classLevel(to) <= classLevel(from) && <span className="ml-1 font-semibold text-destructive">{to} is not higher than {from}.</span>}</p>}
+            {oLevelEnd && <p role="alert" className="rounded-lg border border-destructive/20 bg-destructive/5 p-3 text-sm text-destructive sm:col-span-2">S.4 students are not promoted to S.5. S.5 is a new level, so admit those students as new students.</p>}
+            {from && to && !oLevelEnd && !/^leavers/i.test(to) && replaced > 0 && <p className="rounded-lg border border-[#e6c27a]/60 bg-[#fff8e8] p-3 text-sm text-[#7a5a10] sm:col-span-2" data-testid="promote-replace-note">The {replaced} {replaced === 1 ? 'student' : 'students'} now in {to} will be deleted permanently, with their marks, when you promote.</p>}
             {from && !classes.length && <p className="text-sm text-muted-foreground">Add classes and subjects in Manage subjects first.</p>}
           </div>}
 
@@ -200,7 +210,8 @@ export function PromotionWizard({ school }: { school: School }) {
               {aLevelDestination && <li>Streams and combinations are saved as chosen.</li>}</ul>
             {problems.length > 0 && <ul data-testid="promotion-problems" className="mt-4 space-y-1 rounded-lg border border-[#e6c27a]/50 bg-[#fff8e8] p-3 text-xs text-[#7a5a10]">{problems.map((text) => <li key={text}>{text}</li>)}</ul>}
             {promoting.length <= 12 && aLevelDestination && <ul className="mt-3 text-xs text-muted-foreground">{promoting.map((student) => <li key={student.id}>{student.name}: {enrolmentLabel(config, { stream: (enrol[student.id]?.stream || 'sciences') as Stream, combination: enrol[student.id]?.combination ?? '' }) || '—'}</li>)}</ul>}
-            <p className="mt-4 text-xs text-muted-foreground">You can undo this for {UNDO_DAYS} days from the history below.</p>
+            {replaced > 0 && !/^leavers/i.test(to) && <div className="mt-3 rounded-lg border border-destructive/20 bg-destructive/5 p-3 text-sm text-destructive">{replaced} {replaced === 1 ? 'student' : 'students'} now in <b>{to}</b> will be deleted permanently with their marks.</div>}
+            <p className="mt-4 text-xs text-muted-foreground">Moving the students back can be undone for {UNDO_DAYS} days from the history below. Deleted students cannot be restored.</p>
           </div>}
           {error && <p role="alert" data-testid="promotion-error" className="mt-4 rounded-lg border border-destructive/20 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
         </div>}

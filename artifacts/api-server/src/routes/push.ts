@@ -238,6 +238,7 @@ export function registerPublicPushRoutes(router: IRouter, sendError: (res: Respo
       const reminders = await runDeadlineReminders();
       const update = await runUpdateCheck(true);
       const cleanup = await runDailyCleanup().catch(() => ({ cleaned: [] as string[] })); // low-value records older than 30 days
+      await import("./billing.js").then((m) => m.runDeferredTermDeletes()).catch(() => 0); // old terms whose undo time is over
       res.json({ reminders, update, cleanup });
     } catch (error) { sendError(res, error); }
   });

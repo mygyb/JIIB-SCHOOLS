@@ -38,14 +38,39 @@ export function termOrdinal(key: string, label: string): number | null {
   return Number.isFinite(year) && Number.isFinite(number) ? year * 3 + number : null;
 }
 
-/** Terms whose detailed marks should go: everything older than the term before the newly opened one. */
+/** Terms that are deleted for good: everything older than the term before the newly opened one. */
 export function termsToPrune(terms: Record<string, Row>, activeKey: string): string[] {
   const ordinals = Object.entries(terms).map(([key, term]) => ({ key, ordinal: termOrdinal(key, String(term?.label ?? key)) }));
   const current = ordinals.find((item) => item.key === activeKey)?.ordinal;
   if (current === null || current === undefined) return [];
   // Only when the newly opened term really is the latest one; reopening an old term never deletes anything.
   if (ordinals.some((item) => item.ordinal !== null && item.ordinal > current)) return [];
-  return ordinals.filter((item) => item.ordinal !== null && item.ordinal < current - 1 && item.key !== activeKey && !terms[item.key]?.dataCleared).map((item) => item.key);
+  return ordinals.filter((item) => item.ordinal !== null && item.ordinal < current - 1 && item.key !== activeKey).map((item) => item.key);
+}
+
+/** The latest term that comes before `key` (the one a new term takes its students from). */
+export function previousTermKey(terms: Record<string, Row>, key: string): string | null {
+  const ordinals = Object.entries(terms).map(([k, term]) => ({ key: k, ordinal: termOrdinal(k, String(term?.label ?? k)) }));
+  const current = ordinals.find((item) => item.key === key)?.ordinal;
+  if (current === null || current === undefined) return null;
+  return ordinals.filter((item) => item.ordinal !== null && item.ordinal < current).sort((a, b) => (b.ordinal as number) - (a.ordinal as number))[0]?.key ?? null;
+}
+
+/** Deletes a term for good: its students, marks, A-Level marks, summary and the term itself. Fee records are kept. */
+export async function deleteTermCompletely(schoolId: string, termKey: string): Promise<void> {
+  const where = `school_id=eq.${enc(schoolId)}&term_key=eq.${enc(termKey)}`;
+  const del = (table: string) => admin(`/rest/v1/${table}?${where}`, { method: "DELETE", headers: { Prefer: "return=minimal" } }).catch((error) => { if (!isMissingTable(error)) throw error; });
+  await del("marks"); await del("jsa_alevel_marks"); await del("jsa_term_summary"); await del("students");
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const row = asRows(await admin(`/rest/v1/school_data?school_id=eq.${enc(schoolId)}&select=data,updated_at&limit=1`))[0];
+    const data = (row?.data && typeof row.data === "object" ? row.data : {}) as Config;
+    const terms = { ...((data.terms && typeof data.terms === "object" ? data.terms : {}) as Record<string, Row>) };
+    if (!terms[termKey]) return;
+    delete terms[termKey];
+    const done = asRows(await admin(`/rest/v1/school_data?school_id=eq.${enc(schoolId)}&updated_at=eq.${enc(String(row.updated_at))}&select=updated_at`, { method: "PATCH", headers: { Prefer: "return=representation" }, body: jsonBody({ data: { ...data, terms }, updated_at: new Date().toISOString(), updated_by: "cleanup" }) }));
+    if (done[0]) return;
+  }
+  throw new Error("settings were changing");
 }
 
 // ---- the small summary kept for every student -----------------------------------------------------------------
@@ -143,11 +168,10 @@ export async function pruneOldTerms(schoolId: string, activeKey: string): Promis
     const terms = ((row?.data as Config | undefined)?.terms ?? {}) as Record<string, Row>;
     for (const termKey of termsToPrune(terms, activeKey)) {
       try {
-        const result = await pruneOne(schoolId, termKey);
+        await deleteTermCompletely(schoolId, termKey);
         done.push(termKey);
-        await log("term", schoolId, result.detail);
+        await log("term", schoolId, `${termKey}: deleted with all its students and marks`);
       } catch (error) {
-        if (isMissingTable(error)) return done; // storage-setup.sql has not been run yet: keep everything
         await log("term", schoolId, `${termKey}: skipped (${error instanceof Error ? error.message.slice(0, 120) : "error"})`);
       }
     }

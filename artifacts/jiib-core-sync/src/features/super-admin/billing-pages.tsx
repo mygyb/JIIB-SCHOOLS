@@ -1,7 +1,7 @@
 // Billing for the whole system, as tabbed tables: subscriptions, registrations, payments, invoices, terms and payee settings.
 import { SearchBox } from '@/components/search-box';
 import { useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ban, Check, FilePlus2, Receipt, Search, Wallet, X } from 'lucide-react';
 import { jiibApi } from '@/lib/jiib-api';
 import type { Hq } from './shared';
@@ -137,14 +137,22 @@ function Terms() {
   const [data, setData] = useState<{ schools: Row[]; suggested: string } | null>(null);
   const [loaded, setLoaded] = useState(false);
   if (!loaded) { setLoaded(true); void jiibApi<{ schools: Row[]; suggested: string }>('/api/storage-admin/terms').then(setData).catch(() => undefined); }
+  const batches = useQuery({ queryKey: ['term-batches'], queryFn: () => jiibApi<{ batches: Array<{ id: string; at: string; termKey: string; pruneAfter: string; pruned: boolean; undoneAt: string | null; canUndo: boolean; schools: Array<{ name: string; carried: number; deletes: string[] }> }> }>('/api/storage-admin/term-batches'), retry: 0 });
+  const undo = (id: string, termKey: string) => { if (window.confirm(`Undo the opening of ${termKey}? Every school goes back to its previous term, and anything entered in ${termKey} is removed.`)) void ctl.run(async () => { const r = await jiibApi<{ results: string[] }>('/api/storage-admin/open-term/undo', { method: 'POST', body: JSON.stringify({ batchId: id }) }); setReport(r.results); await batches.refetch(); return 'Term opening undone.'; }); };
   const key = termKey || data?.suggested || '';
   const ids = picked.length ? picked : (data?.schools ?? []).map((s) => s.id);
   return <>
     <Msg m={ctl.msg} />
-    <Section title="Open a new term" desc="Closes each school's current term and opens the next one. The dates decide how long each school's paid subscription runs, so enter them carefully.">
+    <Section title="Open a new term" desc="Closes each school's current term, opens the next one and brings the students along. The 21-day free trial counts from the date the term starts. The term before the previous one is deleted for good after 3 days; until then you can undo.">
       <div className="grid gap-4 p-4 sm:grid-cols-3"><Field label="Term (for example 2027-T1)"><input className={inputCls} value={key} onChange={(e) => setTermKey(e.target.value)} /></Field><Field label="Term starts"><input type="date" className={inputCls} value={startD} onChange={(e) => setStartD(e.target.value)} /></Field><Field label="Term ends"><input type="date" className={inputCls} value={endD} onChange={(e) => setEndD(e.target.value)} /></Field></div>
       <div className="border-t border-border px-4 py-3"><p className="mb-2 text-xs font-semibold text-muted-foreground">Schools ({picked.length ? `${picked.length} chosen` : 'all'})</p><div className="flex flex-wrap gap-2">{(data?.schools ?? []).map((s) => <button key={s.id} type="button" onClick={() => setPicked((x) => x.includes(s.id) ? x.filter((i) => i !== s.id) : [...x, s.id])} className={`rounded-full px-3 py-1.5 text-xs font-semibold ${picked.includes(s.id) ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'}`}>{s.name} · {s.activeTerm || 'none'}</button>)}</div></div>
-      <div className="flex justify-end border-t border-border p-4"><button type="button" className={btn} disabled={ctl.busy || !key || !startD || !endD} onClick={() => { if (window.confirm(`Open ${key} for ${picked.length ? picked.length : 'ALL'} school(s)?`)) void ctl.run(async () => { const r = await jiibApi<{ results: Row[] }>('/api/storage-admin/open-term', { method: 'POST', body: JSON.stringify({ termKey: key, schoolIds: ids, startDate: `${startD}T00:00:00Z`, endDate: `${endD}T23:59:59Z` }) }); setReport(r.results.map((x) => `${(data?.schools ?? []).find((sc) => sc.id === x.schoolId)?.name ?? x.schoolId}: ${x.result}`)); await qc.invalidateQueries({ queryKey: ['hq'] }); return 'Term opened.'; }); }}>{ctl.busy ? 'Opening…' : 'Open term'}</button></div>
+      <div className="flex justify-end border-t border-border p-4"><button type="button" className={btn} disabled={ctl.busy || !key || !startD || !endD} onClick={() => { if (window.confirm(`Open ${key} for ${picked.length ? picked.length : 'ALL'} school(s)?`)) void ctl.run(async () => { const r = await jiibApi<{ results: Row[] }>('/api/storage-admin/open-term', { method: 'POST', body: JSON.stringify({ termKey: key, schoolIds: ids, startDate: `${startD}T00:00:00Z`, endDate: `${endD}T23:59:59Z` }) }); setReport(r.results.map((x) => `${(data?.schools ?? []).find((sc) => sc.id === x.schoolId)?.name ?? x.schoolId}: ${x.result}`)); await qc.invalidateQueries({ queryKey: ['hq'] }); await batches.refetch(); return 'Term opened.'; }); }}>{ctl.busy ? 'Opening…' : 'Open term'}</button></div>
+    </Section>
+    <Section title="Recent openings" desc="Undo works until the old term is deleted.">
+      <Surface>
+        {(batches.data?.batches ?? []).map((b) => <ListRow key={b.id} label={`${b.termKey} · ${shortDate(b.at)}`} hint={b.undoneAt ? 'Undone' : b.pruned ? 'Old term deleted, cannot be undone' : `${b.schools.length} school(s) · ${b.schools.reduce((t, x) => t + x.carried, 0)} students brought over · old term deleted ${shortDate(b.pruneAfter)}`} action={b.canUndo ? <button type="button" className={btnDanger} disabled={ctl.busy} onClick={() => undo(b.id, b.termKey)}>Undo</button> : undefined} />)}
+        {!batches.isLoading && !(batches.data?.batches ?? []).length && <Empty title="No term has been opened yet" />}
+      </Surface>
     </Section>
     {report.length > 0 && <Section title="Result">{report.map((r) => <ListRow key={r} label={r} />)}</Section>}
     <Section title="Send invoices to all schools" desc="Optional. Schools normally pick a plan themselves and get their own reference. Use this to send everyone an invoice before a term. Schools that already have an invoice for that term are skipped."><InvoiceIssuer /></Section>
