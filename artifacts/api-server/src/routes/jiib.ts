@@ -1333,6 +1333,35 @@ router.get("/schools/:schoolId/activity", requireSchoolViewer, async (req, res) 
   }
 });
 
+// Devices and sign-ins of this school only (the administrator's "Devices and logins" page).
+const schoolDeviceRows = async (schoolId: string) => asRows(await supabaseAdminRequest(`/rest/v1/jhq_devices?school_id=eq.${encodeURIComponent(schoolId)}&select=*&order=last_seen.desc&limit=300`).catch(() => []));
+router.get("/schools/:schoolId/devices", requireSchoolAdmin, async (req, res) => {
+  try {
+    const schoolId = String(req.params.schoolId);
+    const rows = await schoolDeviceRows(schoolId);
+    const ids = rows.map((r) => String(r.device_id)).filter((id) => /^[\w-]{6,80}$/.test(id));
+    const logins = ids.length ? asRows(await supabaseAdminRequest(`/rest/v1/jhq_logins?device_id=in.(${ids.join(",")})&select=at,user_email,role,ip,device_id&order=at.desc&limit=60`).catch(() => [])) : [];
+    res.json({
+      devices: rows.map((row) => ({
+        deviceId: String(row.device_id), label: (row.user_label as string | null) ?? null, email: (row.user_email as string | null) ?? null, role: (row.role as string | null) ?? null,
+        deviceType: String(row.device_type ?? "computer"), os: String(row.os ?? ""), browser: String(row.browser ?? ""), isApp: Boolean(row.is_app),
+        lastSeen: String(row.last_seen ?? ""), blocked: Boolean(row.blocked), revoked: Boolean(row.revoked),
+        online: Date.now() - new Date(String(row.last_seen ?? 0)).getTime() < 3 * 60_000,
+      })),
+      logins: logins.map((row) => ({ at: String(row.at), email: (row.user_email as string | null) ?? null, role: (row.role as string | null) ?? null, ip: (row.ip as string | null) ?? null, deviceId: String(row.device_id) })),
+    });
+  } catch (error) { sendError(res, error); }
+});
+router.post("/schools/:schoolId/devices/:deviceId/signout", requireSchoolAdmin, async (req, res) => {
+  try {
+    const deviceId = String(req.params.deviceId);
+    const owned = (await schoolDeviceRows(String(req.params.schoolId))).some((r) => String(r.device_id) === deviceId);
+    if (!owned) { res.status(404).json({ error: "Device not found." }); return; }
+    await supabaseAdminRequest(`/rest/v1/jhq_devices?device_id=eq.${encodeURIComponent(deviceId)}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ revoked: true, revoked_at: new Date().toISOString() }) });
+    res.json({ ok: true });
+  } catch (error) { sendError(res, error); }
+});
+
 router.get("/schools/:schoolId/parent-chat", requireSchoolViewer, async (req, res) => {
   try {
     const rows = asRows(

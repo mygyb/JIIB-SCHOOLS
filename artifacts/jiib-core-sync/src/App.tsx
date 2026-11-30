@@ -7,7 +7,7 @@ import {
   Activity, Archive, LogIn, ArrowRight, BarChart3, BookOpen, Building2, CalendarDays, Check, ChevronDown, CircleAlert,
   ClipboardList, GraduationCap, Award, House, Inbox, LayoutDashboard, Loader2, LockKeyhole, LogOut, Menu,
   MessageSquare, Moon, MoreHorizontal, Pencil, Plus, Printer, RefreshCw, Search, Settings, ShieldCheck, Sun,
-  SlidersHorizontal, Trash2, UserRound, UsersRound, X, Send, PanelLeftClose, ListChecks, CircleHelp,
+  ChevronRight, Mail, MessageCircle, SlidersHorizontal, Trash2, UserRound, UsersRound, X, Send, PanelLeftClose, ListChecks, CircleHelp,
 } from 'lucide-react';
 import {
   getGetDashboardSummaryQueryKey, getGetSchoolBySlugQueryKey, getGetSchoolConfigQueryKey,
@@ -64,6 +64,9 @@ import { MarksRegister } from '@/features/marks-register';
 import { TeacherHelp } from '@/features/teacher-help';
 import { BillingBanner, BillingPage, useBillingStatus } from '@/features/billing/billing-page';
 import { SubscribeDialog } from '@/features/billing/subscribe-dialog';
+import { AdminTabBar } from '@/features/admin/tab-bar';
+import { WHATSAPP_NUMBERS } from '@/pages/site/shell';
+import { YouPages } from '@/features/admin/you';
 import { RegisterSchoolPage } from '@/pages/register-school';
 
 const queryClient = new QueryClient();
@@ -73,7 +76,6 @@ const navItems = [
   { href: '/dashboard', label: 'Overview', icon: LayoutDashboard },
   { href: '/students', label: 'Students', icon: UsersRound },
   { href: '/marks', label: 'Marks register', icon: ClipboardList },
-  { href: '/account-settings', label: 'Account settings', icon: Settings },
   { href: '/promote', label: 'Promote students', icon: GraduationCap },
   { href: '/marks-tracker', label: 'Marks tracker', icon: ListChecks },
   { href: '/user-management', label: 'User management', icon: UsersRound },
@@ -81,15 +83,12 @@ const navItems = [
   { href: '/report-studio', label: 'Report studio', icon: Archive },
   { href: '/print-marksheets', label: 'Print marksheets', icon: Printer },
   { href: '/term-management', label: 'Terms', icon: CalendarDays },
-  { href: '/billing', label: 'Billing', icon: ClipboardList },
   { href: '/manage-subjects', label: 'Manage subjects', icon: BookOpen },
   { href: '/a-level', label: 'A-Level', icon: GraduationCap },
   { href: '/a-level-results', label: 'A-Level results', icon: Award },
   { href: '/grading-system', label: 'Grading system', icon: GraduationCap },
   { href: '/publish-deadline', label: 'Publish deadline', icon: Send },
   { href: '/school-events', label: 'School events', icon: CalendarDays },
-  { href: '/school-settings', label: 'School settings', icon: Settings },
-  { href: '/system-settings', label: 'System settings', icon: ShieldCheck },
 ];
 
 // Nav items / routes that belong to the school administrator workspace only.
@@ -98,7 +97,7 @@ const ADMIN_ONLY_HREFS = [
   '/students', '/promote', '/marks-tracker', '/user-management', '/performance',
   '/report-studio', '/term-management', '/manage-subjects', '/a-level', '/a-level-results',
   '/grading-system', '/publish-deadline', '/school-events', '/school-settings', '/system-settings',
-  '/settings', '/parent-messages', '/billing',
+  '/settings', '/parent-messages', '/billing', '/you',
 ];
 
 // Pages each of the other staff roles may open (the server enforces the same limits).
@@ -330,6 +329,9 @@ function Router() {
         <Route path="/publish-deadline"><AppShell><OperationsRoute page="publishDeadline" /></AppShell></Route>
         <Route path="/school-events"><AppShell><OperationsRoute page="schoolEvents" /></AppShell></Route>
         <Route path="/school-settings"><AppShell><OperationsRoute page="schoolSettings" /></AppShell></Route>
+        <Route path="/school-settings/:rest*"><AppShell><OperationsRoute page="schoolSettings" /></AppShell></Route>
+        <Route path="/you"><AppShell><YouRoute /></AppShell></Route>
+        <Route path="/you/:rest*"><AppShell><YouRoute /></AppShell></Route>
         <Route path="/system-settings"><AppShell><OperationsRoute page="systemSettings" /></AppShell></Route>
         <Route path="/parent"><AppShell><Parent /></AppShell></Route>
         <Route path="/parent-view"><AppShell><OperationsRoute page="parentView" /></AppShell></Route>
@@ -340,6 +342,18 @@ function Router() {
       </Switch>
     </ErrorBoundary>
   );
+}
+
+function YouRoute() {
+  const school = useActiveSchool();
+  const [, setLocation] = useLocation();
+  const signOut = async () => {
+    await dropPushSubscription(school.id); await supabase?.auth.signOut();
+    ['jiib.school', 'jiib.role', 'jiib.userName', 'jiib.email', 'jiib.parentPhone', 'jiib.parentVerified', 'jiib.subjects'].forEach((key) => localStorage.removeItem(key));
+    clearAccountTheme();
+    setLocation('/');
+  };
+  return <YouPages school={school} userName={localStorage.getItem('jiib.userName') || 'Administrator'} email={localStorage.getItem('jiib.email') || ''} onSignOut={() => void signOut()} />;
 }
 
 function BillingRoute() {
@@ -677,14 +691,16 @@ function AppShell({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     setProfileOpen(false);
+    const base = `/${location.split('/')[1] ?? ''}`;
+    const allowed = (list: string[]) => list.includes(location) || list.includes(base);
     if (isParent && location !== '/parent' && location !== '/parent-view') setLocation('/parent');
     else if (isSuperAdmin && location !== '/super-admin') setLocation('/super-admin');
     else if (!isSuperAdmin && location === '/super-admin') setLocation('/dashboard');
     else if (!isParent && location === '/parent') setLocation('/dashboard');
-    else if (isBursar && !BURSAR_HREFS.includes(location)) setLocation('/finance');
-    else if (isHead && !HEAD_HREFS.includes(location)) setLocation('/dashboard');
+    else if (isBursar && !allowed(BURSAR_HREFS)) setLocation('/finance');
+    else if (isHead && !allowed(HEAD_HREFS)) setLocation('/dashboard');
     else if (!isBursar && !isHead && !isParent && !isSuperAdmin && location.startsWith('/finance')) setLocation('/dashboard');
-    else if (!isParent && !isSuperAdmin && isTeacher && ADMIN_ONLY_HREFS.includes(location)) setLocation('/dashboard');
+    else if (!isParent && !isSuperAdmin && isTeacher && (ADMIN_ONLY_HREFS.includes(location) || ADMIN_ONLY_HREFS.includes(base) || base === '/you')) setLocation('/dashboard');
     else if (!isParent && !isSuperAdmin && !isTeacher && TEACHER_ONLY_HREFS.includes(location)) setLocation('/dashboard');
   }, [location, isParent, isSuperAdmin, isTeacher, isHead, isBursar, setLocation]);
 
@@ -703,9 +719,11 @@ function AppShell({ children }: { children: ReactNode }) {
     '/performance': 'Performance', '/report-studio': 'Report studio', '/print-marksheets': 'Print marksheets',
     '/term-management': 'Terms', '/billing': 'Billing', '/manage-subjects': 'Manage subjects', '/a-level': 'A-Level', '/a-level-results': 'A-Level results', '/grading-system': 'Grading system',
     '/publish-deadline': 'Publish deadline', '/school-events': 'School events', '/school-settings': 'School settings',
-    '/system-settings': 'System settings', '/account-settings': 'Account settings', '/sms': 'SMS',
+    '/system-settings': 'System settings', '/account-settings': 'Account settings', '/sms': 'SMS', '/you': 'You', '/support': 'Support',
   };
-  const title = primarySchool ? primaryLabel(titleMap[location] ?? 'Portfolio') : (titleMap[location] ?? 'Portfolio');
+  const isAdminUser = !isTeacher && !isParent && !isSuperAdmin && !isHead && !isBursar;
+  const pageTitle = titleMap[location] ?? titleMap[`/${location.split('/')[1] ?? ''}`] ?? 'Portfolio';
+  const title = primarySchool ? primaryLabel(pageTitle) : pageTitle;
   if (!authReady) return <main className="grid min-h-[100dvh] place-items-center bg-background text-sm text-muted-foreground">Checking account access…</main>;
   if (isHead || isBursar) {
     const activeTermLabel = getTerms((config.data?.data ?? {}) as SchoolConfig).find((item) => item.key === activeTerm)?.label ?? activeTerm;
@@ -747,16 +765,16 @@ function AppShell({ children }: { children: ReactNode }) {
               {profileOpen && <div role="menu" className="absolute right-0 top-12 z-50 w-64 rounded-xl border border-border bg-card p-3 shadow-xl">
                 <div className="border-b border-border px-2 pb-3"><p className="truncate text-sm font-semibold">{userName}</p><p className="truncate text-xs text-muted-foreground">{accountEmail || role}</p><p className="mt-1 truncate text-xs text-muted-foreground">{school.name}</p></div>
                 {!isParent && !isSuperAdmin && notificationsSupported() && notificationPermission() === 'default' && <button role="menuitem" type="button" data-testid="button-enable-reminders" onClick={async () => { await enablePush(school.id); setProfileOpen(false); }} className="mt-2 flex w-full rounded-lg px-2 py-2 text-left text-sm font-medium hover:bg-muted">Turn on notifications</button>}
-                {!isSuperAdmin && !isParent && !isTeacher && <Link role="menuitem" href="/billing" onClick={() => setProfileOpen(false)} className="mt-2 flex rounded-lg px-2 py-2 text-sm font-medium hover:bg-muted">Billing</Link>}
-                {!isSuperAdmin && !isParent && <Link role="menuitem" href="/account-settings" onClick={() => setProfileOpen(false)} className="mt-2 flex rounded-lg px-2 py-2 text-sm font-medium hover:bg-muted">Account settings</Link>}
-                {!isTeacher && <Link role="menuitem" href={isSuperAdmin ? '/support' : isParent ? '/parent-messages' : '/support'} onClick={() => setProfileOpen(false)} className="mt-2 flex rounded-lg px-2 py-2 text-sm font-medium hover:bg-muted">{isSuperAdmin ? 'Support inbox' : isParent ? 'Contact the school' : 'Contact J-SCHOOLS support'}</Link>}
+                {isTeacher && <Link role="menuitem" href="/account-settings" onClick={() => setProfileOpen(false)} className="mt-2 flex rounded-lg px-2 py-2 text-sm font-medium hover:bg-muted">Account settings</Link>}
+                {!isTeacher && !isAdminUser && <Link role="menuitem" href={isSuperAdmin ? '/support' : isParent ? '/parent-messages' : '/support'} onClick={() => setProfileOpen(false)} className="mt-2 flex rounded-lg px-2 py-2 text-sm font-medium hover:bg-muted">{isSuperAdmin ? 'Support inbox' : isParent ? 'Contact the school' : 'Contact J-SCHOOLS support'}</Link>}
                 <p className="px-2 pt-2 text-[10px] uppercase tracking-wider text-muted-foreground">J-SCHOOLS · Version 8.2</p>
                 <button role="menuitem" onClick={async () => { await dropPushSubscription(school.id); await supabase?.auth.signOut(); ['jiib.school', 'jiib.role', 'jiib.userName', 'jiib.email', 'jiib.parentPhone', 'jiib.parentVerified', 'jiib.subjects'].forEach((key) => localStorage.removeItem(key)); clearAccountTheme(); setLocation('/'); }} className="mt-2 flex w-full items-center gap-2 rounded-lg px-2 py-2 text-sm text-destructive hover:bg-destructive/5"><LogOut size={14} /> Sign out</button>
               </div>}
             </div>
           </div>
         </header>
-        <main className="mx-auto w-full max-w-[1440px] p-5 sm:p-8">{!isParent && !isSuperAdmin && !location.startsWith('/billing') && <BillingBanner status={billingStatus.data} privileged={!isTeacher} />}{billingStatus.data?.locked && !isSuperAdmin && ['/report-studio', '/print-marksheets'].includes(location) ? <p className="rounded-lg bg-muted p-4 text-sm">Report cards and marksheets cannot be created while the subscription is inactive. <a href="/billing" className="font-semibold text-primary underline">Go to Billing</a> to subscribe.</p> : children}</main>
+        <main className={`mx-auto w-full max-w-[1440px] p-5 sm:p-8 ${isAdminUser ? 'pb-32 sm:pb-32' : ''}`}>{!isParent && !isSuperAdmin && !location.startsWith('/billing') && <BillingBanner status={billingStatus.data} privileged={!isTeacher} />}{billingStatus.data?.locked && !isSuperAdmin && ['/report-studio', '/print-marksheets'].includes(location) ? <p className="rounded-lg bg-muted p-4 text-sm">Report cards and marksheets cannot be created while the subscription is inactive. <a href="/billing" className="font-semibold text-primary underline">Go to Billing</a> to subscribe.</p> : children}</main>
+        {isAdminUser && <AdminTabBar location={location} hidden={open} userName={userName} logoUrl={school.logoUrl} />}
       </div>
     </div>
   );
@@ -998,6 +1016,11 @@ function SupportPage() {
   return <div className="fade-up"><PageHeader eyebrow={isSuperAdmin ? 'System support' : 'School support'} title={isSuperAdmin ? 'Support inbox' : 'Contact J-SCHOOLS support'} description={isSuperAdmin ? 'Review requests from school administrators and send replies to the relevant school.' : 'Send a request to the JIIB support team and review replies.'} />
     {error && <p role="alert" className="mb-4 rounded-lg border border-destructive/20 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
     {notice && <p role="status" className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</p>}
+    {!isSuperAdmin && <div className="mb-5 overflow-hidden rounded-2xl border border-border bg-card" data-testid="support-contacts">
+      <p className="border-b border-border px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Need help now? Chat on WhatsApp</p>
+      {WHATSAPP_NUMBERS.map((n) => <a key={n.international} href={`https://wa.me/${n.international}?text=${encodeURIComponent(`Hello J-SCHOOLS support, I need help with ${school.name}.`)}`} target="_blank" rel="noreferrer" className="flex items-center gap-3.5 border-b border-border px-4 py-3 transition last:border-0 hover:bg-muted/50"><span className="grid h-10 w-10 place-items-center rounded-xl bg-[#25d366]/15 text-[#25d366]"><MessageCircle size={20} /></span><span className="flex-1"><span className="block text-[15px] font-medium">{n.label}</span><span className="text-xs text-muted-foreground">WhatsApp · J-SCHOOLS support</span></span><ChevronRight size={18} className="text-muted-foreground" /></a>)}
+      <a href="mailto:jschools.ug@gmail.com" className="flex items-center gap-3.5 px-4 py-3 transition hover:bg-muted/50"><span className="grid h-10 w-10 place-items-center rounded-xl bg-sky-500/15 text-sky-600"><Mail size={19} /></span><span className="flex-1"><span className="block text-[15px] font-medium">jschools.ug@gmail.com</span><span className="text-xs text-muted-foreground">Email</span></span><ChevronRight size={18} className="text-muted-foreground" /></a>
+    </div>}
     <div className="grid gap-5 lg:grid-cols-[1fr_1.2fr]">
       <section className="rounded-2xl border border-border bg-card p-5"><h3 className="font-display text-lg font-semibold">{isSuperAdmin ? 'Requests' : 'Support history'}</h3>{query.isLoading ? <p className="py-5 text-sm text-muted-foreground">Loading messages…</p> : query.isError ? <div className="py-5 text-sm text-destructive">Could not load messages. <button onClick={() => void query.refetch()} className="underline">Retry</button></div> : messages.length ? <div className="mt-4 space-y-2">{messages.map((item) => <button key={item.id} onClick={() => setSelectedId(item.id)} className={`w-full rounded-xl border p-3 text-left ${selected?.id === item.id ? 'border-primary/40 bg-primary/5' : 'border-border hover:bg-muted/40'}`}><p className="text-sm font-semibold">{isSuperAdmin ? item.schoolName ?? item.senderName : item.direction === 'out' ? 'J-SCHOOLS support' : 'You'}</p><p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{item.message.replace(/^\[system administrator help\]\s*/i, '')}</p><p className="mt-2 text-[10px] text-muted-foreground">{new Date(item.createdAt).toLocaleString()}</p></button>)}</div> : <p className="py-5 text-sm text-muted-foreground">No messages yet.</p>}</section>
       <section className="rounded-2xl border border-border bg-card p-5 sm:p-6"><h3 className="font-display text-lg font-semibold">{isSuperAdmin ? selected ? `Reply to ${selected.schoolName ?? selected.senderName}` : 'Select a request' : 'Send a support request'}</h3>{isSuperAdmin && selected && <div className="mt-4 rounded-xl bg-muted/40 p-4 text-sm leading-6">{selected.message.replace(/^\[system administrator help\]\s*/i, '')}<p className="mt-2 text-xs text-muted-foreground">{selected.senderEmail || selected.senderName}</p></div>}<form onSubmit={(event) => void submit(event)}><textarea value={draft} onChange={(event) => setDraft(event.target.value)} rows={7} maxLength={5000} placeholder={isSuperAdmin ? 'Write a reply to this school…' : 'Describe the issue or question…'} className="mt-4 w-full resize-y rounded-xl border border-input bg-background p-3 text-sm leading-6 outline-none focus:ring-2 focus:ring-ring" /><button disabled={!draft.trim() || (isSuperAdmin && !selected)} className="mt-3 inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground disabled:opacity-50"><Send size={15} /> {isSuperAdmin ? 'Send reply' : 'Send to support'}</button></form></section>
