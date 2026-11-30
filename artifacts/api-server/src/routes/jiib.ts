@@ -3620,6 +3620,7 @@ router.post("/schools/:schoolId/promotion", requireSchoolAdmin, async (req, res)
     const schoolId = String(req.params.schoolId);
     const body = PromotionBody.parse(req.body);
     if (body.fromClass === body.toClass) { res.status(400).json({ error: "Choose a different class to promote to." }); return; }
+    if (/^s(enior)?[\s.]*4(?!\d)/i.test(body.fromClass) && /^s(enior)?[\s.]*[56](?!\d)/i.test(body.toClass)) { res.status(400).json({ error: "S.4 students are not promoted to S.5. S.5 is a new level: admit those students as new students." }); return; }
     const config = await readSchoolConfig(req, schoolId);
     const termKey = String(config.activeTerm ?? "");
     if (!termKey) { res.status(409).json({ error: "There is no active term to promote students in." }); return; }
@@ -3669,6 +3670,25 @@ router.post("/schools/:schoolId/promotion", requireSchoolAdmin, async (req, res)
       });
     }
     if (!changes.length) { res.status(400).json({ error: "No students are set to be promoted." }); return; }
+
+    // The class being moved into is cleared first: whoever is still there (for example last year's S.4) is deleted for good.
+    let removed = 0;
+    if (!/^leavers/i.test(body.toClass)) {
+      const moving = new Set(changes.map((change) => change.id));
+      const existing = asRows(await supabaseRequest(req, "students", {}, `?school_id=eq.${encSchool}&class=eq.${encodeURIComponent(body.toClass)}&term_key=eq.${encodeURIComponent(termKey)}&select=id`));
+      const legacyThere = legacyList.filter((student) => classOfStudent(student) === body.toClass).map((student) => String(student.id));
+      const doomed = Array.from(new Set([...existing.map((row) => String(row.id)), ...legacyThere])).filter((id) => !moving.has(id));
+      for (let i = 0; i < doomed.length; i += 100) {
+        const list = doomed.slice(i, i + 100).map(encodeURIComponent).join(",");
+        await supabaseRequest(req, "marks", { method: "DELETE", headers: { Prefer: "return=minimal" } }, `?school_id=eq.${encSchool}&term_key=eq.${encodeURIComponent(termKey)}&student_id=in.(${list})`);
+        await supabaseRequest(req, "students", { method: "DELETE", headers: { Prefer: "return=minimal" } }, `?school_id=eq.${encSchool}&term_key=eq.${encodeURIComponent(termKey)}&id=in.(${list})`);
+      }
+      removed = doomed.length;
+      if (doomed.length) {
+        const gone = new Set(doomed);
+        for (let i = legacyList.length - 1; i >= 0; i -= 1) if (gone.has(String(legacyList[i].id))) legacyList.splice(i, 1);
+      }
+    }
 
     // Write the student rows one by one; if anything fails, put back what was already changed.
     const applied: Change[] = [];
@@ -3724,7 +3744,7 @@ router.post("/schools/:schoolId/promotion", requireSchoolAdmin, async (req, res)
       .filter((item) => withinUndoWindow(item) || Date.now() - new Date(item.at).getTime() <= 365 * 86_400_000)
       .slice(0, 12);
     const saved = await writeSchoolConfig(req, schoolId, { ...config, terms: { ...terms, [termKey]: nextTerm }, promotionHistory: history });
-    res.json({ promoted: changes.length, stayed: batch.stayed, batchId: batch.id, config: GetSchoolConfigResponse.parse({ schoolId, data: saved, updatedAt: new Date() }) });
+    res.json({ promoted: changes.length, stayed: batch.stayed, removed, batchId: batch.id, config: GetSchoolConfigResponse.parse({ schoolId, data: saved, updatedAt: new Date() }) });
   } catch (error) {
     sendError(res, error);
   }

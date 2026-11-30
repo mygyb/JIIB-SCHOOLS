@@ -6,7 +6,7 @@ import { clientIp, tooManyAttempts } from "../lib/hq.js";
 import { emailShell, escapeHtml, sendEmail } from "../lib/mailer.js";
 import { DEFAULT_PAYEE, GRACE_DAYS, PLANS, coverageEnd, getCalendar, TRIAL_DAYS, accessOf, forgetAccess, forgetBilling, getBilling, getPayee, schoolCodeFor, usageOf, type BillingRow, type PlanKey } from "../lib/billing.js";
 import { egoSend, normalizePhone } from "./sms.js";
-import { pruneOldTerms } from "./cleanup.js";
+import { deleteTermCompletely, previousTermKey, termsToPrune } from "./cleanup.js";
 
 type Row = Record<string, unknown>;
 const enc = encodeURIComponent;
@@ -73,8 +73,33 @@ async function provisionSchool(input: { name: string; adminName: string; email: 
   return { schoolId, slug, code };
 }
 
-/** Closes the active term and opens the given one for one school. Mirrors what closing a term has always done, but only the system administrator triggers it. */
-async function openTermFor(schoolId: string, termKey: string | null): Promise<{ opened: string } | { skipped: string }> {
+const PRUNE_DELAY_DAYS = 3;
+type OpenedSchool = { schoolId: string; prev: string | null; createdTerm: boolean; carried: number; prune: string[]; billingBefore: Row | null };
+type OpenBatch = { id: string; at: string; termKey: string; startDate: string; prevCalendar: { start: string; end: string } | null; schools: OpenedSchool[]; pruneAfter: string; pruned?: boolean; undoneAt?: string };
+
+async function pagedAdmin(path: string): Promise<Row[]> {
+  const all: Row[] = [];
+  for (let offset = 0; offset < 200_000; offset += 1000) {
+    const page = asRows(await supabaseAdminRequest(`${path}&limit=1000&offset=${offset}`));
+    all.push(...page);
+    if (page.length < 1000) break;
+  }
+  return all;
+}
+
+/** Copies the learners of one term into another (same ids, no marks). Learners already there are left alone. */
+async function carryStudents(schoolId: string, fromKey: string, toKey: string): Promise<number> {
+  const rows = await pagedAdmin(`/rest/v1/students?school_id=eq.${enc(schoolId)}&term_key=eq.${enc(fromKey)}&select=*&order=id.asc`);
+  const copies = rows.map((row) => { const { created_at: _c, updated_at: _u, ...rest } = row; return { ...rest, term_key: toKey }; });
+  for (let i = 0; i < copies.length; i += 300) {
+    await supabaseAdminRequest(`/rest/v1/students?on_conflict=id,school_id,term_key`, { method: "POST", headers: { Prefer: "resolution=ignore-duplicates,return=minimal" }, body: JSON.stringify(copies.slice(i, i + 300)) });
+  }
+  return copies.length;
+}
+const studentCount = async (schoolId: string, termKey: string) => asRows(await supabaseAdminRequest(`/rest/v1/students?school_id=eq.${enc(schoolId)}&term_key=eq.${enc(termKey)}&select=id&limit=1`)).length;
+
+/** Closes the active term and opens the given one for one school, bringing the learners along. Mirrors what closing a term has always done, but only the system administrator triggers it. */
+async function openTermFor(schoolId: string, termKey: string | null): Promise<{ opened: string; prev: string | null; createdTerm: boolean; carried: number; prune: string[] } | { skipped: string }> {
   for (let attempt = 0; attempt < 5; attempt += 1) {
     const row = asRows(await supabaseAdminRequest(`/rest/v1/school_data?school_id=eq.${enc(schoolId)}&select=data,updated_at&limit=1`))[0];
     if (!row) return { skipped: "no settings" };
@@ -82,26 +107,84 @@ async function openTermFor(schoolId: string, termKey: string | null): Promise<{ 
     const terms = (data.terms && typeof data.terms === "object" ? { ...(data.terms as Record<string, Row>) } : {}) as Record<string, Row>;
     const active = text(data.activeTerm);
     const key = termKey ?? nextTermKey(active);
-    if (key === active) return { skipped: "already open" };
+    if (key === active) {
+      // Already open: if it came up without its learners (an earlier version did that), bring them in now.
+      if (await studentCount(schoolId, key)) return { skipped: "already open" };
+      const from = previousTermKey(terms, key);
+      if (!from) return { skipped: "already open" };
+      const carried = await carryStudents(schoolId, from, key);
+      return { opened: key, prev: from, createdTerm: false, carried, prune: termsToPrune(terms, key) };
+    }
+    const createdTerm = !terms[key];
     if (active && terms[active]) terms[active] = { ...terms[active], locked: true, status: "closed", closedDate: new Date().toISOString() };
-    terms[key] = terms[key] ? { ...terms[key], locked: false, status: "open", closedDate: null } : { label: termLabelOf(key), students: [], marks: [], locked: false, status: "open", closedDate: null, createdDate: new Date().toISOString() };
+    const legacyStudents = active && Array.isArray(terms[active]?.students) ? (terms[active].students as unknown[]) : [];
+    terms[key] = terms[key] ? { ...terms[key], locked: false, status: "open", closedDate: null } : { label: termLabelOf(key), students: legacyStudents, marks: [], locked: false, status: "open", closedDate: null, createdDate: new Date().toISOString() };
     const done = asRows(await supabaseAdminRequest(`/rest/v1/school_data?school_id=eq.${enc(schoolId)}&updated_at=eq.${enc(text(row.updated_at))}&select=updated_at`, {
       method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify({ data: { ...data, activeTerm: key, terms }, updated_at: new Date().toISOString() }),
     }));
-    if (done[0]) { await pruneOldTerms(schoolId, key); return { opened: key }; }
+    if (done[0]) {
+      const carried = active ? await carryStudents(schoolId, active, key) : 0;
+      return { opened: key, prev: active || null, createdTerm, carried, prune: termsToPrune(terms, key) };
+    }
   }
   return { skipped: "settings were changing" };
 }
 
+async function readBatches(): Promise<OpenBatch[]> {
+  try { return (asRows(await supabaseAdminRequest(`/rest/v1/billing_settings?key=eq.term-opens&select=value&limit=1`))[0]?.value as OpenBatch[] | undefined) ?? []; } catch { return []; }
+}
+async function writeBatches(list: OpenBatch[]) {
+  await supabaseAdminRequest(`/rest/v1/billing_settings?on_conflict=key`, { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ key: "term-opens", value: list.slice(0, 15) }) });
+}
+
+/** Deletes the old terms of batches whose undo time is over. Runs from the daily job and whenever the list is opened. */
+export async function runDeferredTermDeletes(): Promise<number> {
+  const list = await readBatches();
+  let count = 0;
+  for (const batch of list) {
+    if (batch.pruned || batch.undoneAt || Date.parse(batch.pruneAfter) > Date.now()) continue;
+    for (const school of batch.schools) for (const termKey of school.prune) { try { await deleteTermCompletely(school.schoolId, termKey); count += 1; } catch { /* retried next time */ } }
+    batch.pruned = true;
+  }
+  if (count || list.some((b) => b.pruned)) await writeBatches(list).catch(() => undefined);
+  return count;
+}
+
+async function undoBatch(batch: OpenBatch): Promise<string[]> {
+  const report: string[] = [];
+  for (const school of batch.schools) {
+    try {
+      const row = asRows(await supabaseAdminRequest(`/rest/v1/school_data?school_id=eq.${enc(school.schoolId)}&select=data,updated_at&limit=1`))[0];
+      const data = (row?.data && typeof row.data === "object" ? row.data : {}) as Row;
+      if (text(data.activeTerm) !== batch.termKey) { report.push(`${school.schoolId}: skipped, a different term is open now`); continue; }
+      const terms = { ...((data.terms && typeof data.terms === "object" ? data.terms : {}) as Record<string, Row>) };
+      if (school.createdTerm) {
+        const where = `school_id=eq.${enc(school.schoolId)}&term_key=eq.${enc(batch.termKey)}`;
+        for (const table of ["marks", "jsa_alevel_marks", "students"]) await supabaseAdminRequest(`/rest/v1/${table}?${where}`, { method: "DELETE", headers: { Prefer: "return=minimal" } }).catch(() => undefined);
+        delete terms[batch.termKey];
+      } else if (terms[batch.termKey]) terms[batch.termKey] = { ...terms[batch.termKey], locked: true, status: "closed" };
+      if (school.prev && terms[school.prev]) terms[school.prev] = { ...terms[school.prev], locked: false, status: "open", closedDate: null };
+      await supabaseAdminRequest(`/rest/v1/school_data?school_id=eq.${enc(school.schoolId)}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ data: { ...data, activeTerm: school.prev ?? data.activeTerm, terms }, updated_at: new Date().toISOString() }) });
+      if (school.billingBefore) await supabaseAdminRequest(`/rest/v1/school_billing?school_id=eq.${enc(school.schoolId)}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ status: school.billingBefore.status, trial_started_at: school.billingBefore.trial_started_at, trial_ends_at: school.billingBefore.trial_ends_at, updated_at: new Date().toISOString() }) });
+      else await supabaseAdminRequest(`/rest/v1/school_billing?school_id=eq.${enc(school.schoolId)}`, { method: "DELETE", headers: { Prefer: "return=minimal" } }).catch(() => undefined);
+      forgetBilling(school.schoolId); forgetAccess(school.schoolId);
+      report.push(`${school.schoolId}: back to ${school.prev ?? "previous term"}`);
+    } catch (error) { report.push(`${school.schoolId}: failed (${error instanceof Error ? error.message.slice(0, 80) : "error"})`); }
+  }
+  return report;
+}
+
 /** Every school gets TRIAL_DAYS free when a new term opens. A school already paid past that window keeps its payment; a school with no billing row gets one, with a plan that fits its learners. */
-async function startTermTrial(schoolId: string, termKey: string): Promise<string> {
+async function startTermTrial(schoolId: string, termKey: string, startIso: string): Promise<{ note: string; before: Row | null }> {
   const now = Date.now();
-  const trialEnd = new Date(now + TRIAL_DAYS * 86_400_000).toISOString();
+  const trialStart = new Date(Date.parse(startIso) || now).toISOString();
+  const trialEnd = new Date(Date.parse(trialStart) + TRIAL_DAYS * 86_400_000).toISOString();
   const existing = asRows(await supabaseAdminRequest(`/rest/v1/school_billing?school_id=eq.${enc(schoolId)}&select=*&limit=1`).catch(() => []))[0] as unknown as BillingRow | undefined;
-  if (existing?.status === "suspended") return "suspended";
-  if (existing?.status === "active" && existing.expires_at && Date.parse(existing.expires_at) > Date.parse(trialEnd)) return "already paid";
+  const before = existing ? ({ ...existing } as unknown as Row) : null;
+  if (existing?.status === "suspended") return { note: "suspended", before };
+  if (existing?.status === "active" && existing.expires_at && Date.parse(existing.expires_at) > Date.parse(trialEnd)) return { note: "already paid", before };
   if (existing) {
-    await supabaseAdminRequest(`/rest/v1/school_billing?school_id=eq.${enc(schoolId)}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ status: "trial", trial_started_at: new Date(now).toISOString(), trial_ends_at: trialEnd, updated_at: new Date(now).toISOString() }) });
+    await supabaseAdminRequest(`/rest/v1/school_billing?school_id=eq.${enc(schoolId)}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ status: "trial", trial_started_at: trialStart, trial_ends_at: trialEnd, updated_at: new Date(now).toISOString() }) });
   } else {
     const school = asRows(await supabaseAdminRequest(`/rest/v1/schools?id=eq.${enc(schoolId)}&select=name&limit=1`))[0];
     const taken = new Set(asRows(await supabaseAdminRequest(`/rest/v1/school_billing?select=school_code`).catch(() => [])).map((r) => text(r.school_code)));
@@ -109,11 +192,11 @@ async function startTermTrial(schoolId: string, termKey: string): Promise<string
     const plan: PlanKey = used.learners > PLANS.growth.learners ? "premium" : used.learners > PLANS.starter.learners ? "growth" : "starter";
     await supabaseAdminRequest(`/rest/v1/school_billing?on_conflict=school_id`, { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({
       school_id: schoolId, school_code: schoolCodeFor(text(school?.name) || "School", taken), plan, cycle: "termly", status: "trial",
-      trial_started_at: new Date(now).toISOString(), trial_ends_at: trialEnd, updated_at: new Date(now).toISOString(),
+      trial_started_at: trialStart, trial_ends_at: trialEnd, updated_at: new Date(now).toISOString(),
     }) });
   }
   forgetBilling(schoolId); forgetAccess(schoolId);
-  return `trial until ${trialEnd.slice(0, 10)}`;
+  return { note: `free trial ${trialStart.slice(0, 10)} to ${trialEnd.slice(0, 10)}`, before };
 }
 
 async function issueInvoice(billing: BillingRow, termKey: string, startDate: string | null) {
@@ -281,17 +364,58 @@ export function registerBillingRoutes(router: IRouter, deps: { authorizeSuperAdm
       const end = isoOrNull(b.endDate) ?? new Date(Date.parse(start) + 91 * 86_400_000).toISOString();
       if (Date.parse(end) <= Date.parse(start)) { res.status(400).json({ error: "The term must end after it starts." }); return; }
       const calendar = await getCalendar();
+      const previousCalendar = calendar[termKey] ?? null;
       calendar[termKey] = { start, end };
       await supabaseAdminRequest(`/rest/v1/billing_settings?on_conflict=key`, { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ key: "calendar", value: calendar }) });
       const results: Array<{ schoolId: string; result: string }> = [];
+      const opened: OpenedSchool[] = [];
       for (const id of ids) {
         try {
           const r = await openTermFor(id, termKey);
-          if ("opened" in r) { const trial = await startTermTrial(id, termKey).catch(() => "trial not set"); results.push({ schoolId: id, result: `opened ${r.opened}, ${trial}` }); }
-          else results.push({ schoolId: id, result: `skipped: ${r.skipped}` });
+          if ("opened" in r) {
+            const trial = await startTermTrial(id, termKey, start).catch(() => ({ note: "trial not set", before: null as Row | null }));
+            opened.push({ schoolId: id, prev: r.prev, createdTerm: r.createdTerm, carried: r.carried, prune: r.prune, billingBefore: trial.before });
+            results.push({ schoolId: id, result: `opened ${r.opened}, ${r.carried} students brought over, ${trial.note}${r.prune.length ? `, ${r.prune.join(", ")} will be deleted on ${new Date(Date.now() + PRUNE_DELAY_DAYS * 86_400_000).toISOString().slice(0, 10)}` : ""}` });
+          } else results.push({ schoolId: id, result: `skipped: ${r.skipped}` });
         }
         catch (error) { results.push({ schoolId: id, result: `failed: ${error instanceof Error ? error.message.slice(0, 80) : "error"}` }); }
       }
+      let batchId: string | null = null;
+      if (opened.length) {
+        batchId = randomUUID();
+        const list = await readBatches();
+        await writeBatches([{ id: batchId, at: new Date().toISOString(), termKey, startDate: start, prevCalendar: previousCalendar, schools: opened, pruneAfter: new Date(Date.now() + PRUNE_DELAY_DAYS * 86_400_000).toISOString() }, ...list]);
+      }
+      res.json({ results, batchId });
+    } catch (error) { deps.sendError(res, error); }
+  });
+
+  router.get("/storage-admin/term-batches", async (req, res) => {
+    try {
+      if (!await deps.authorizeSuperAdmin(req, res)) return;
+      await runDeferredTermDeletes().catch(() => 0);
+      const names = new Map(asRows(await supabaseAdminRequest(`/rest/v1/schools?select=id,name`).catch(() => [])).map((r) => [text(r.id), text(r.name)]));
+      const list = (await readBatches()).slice(0, 8).map((b) => ({
+        id: b.id, at: b.at, termKey: b.termKey, startDate: b.startDate, pruneAfter: b.pruneAfter, pruned: !!b.pruned, undoneAt: b.undoneAt ?? null,
+        canUndo: !b.pruned && !b.undoneAt, schools: b.schools.map((s) => ({ name: names.get(s.schoolId) ?? s.schoolId, carried: s.carried, deletes: s.prune })),
+      }));
+      res.json({ batches: list });
+    } catch (error) { deps.sendError(res, error); }
+  });
+  router.post("/storage-admin/open-term/undo", async (req, res) => {
+    try {
+      if (!await deps.authorizeSuperAdmin(req, res)) return;
+      const list = await readBatches();
+      const batch = list.find((b) => b.id === text((req.body as Row)?.batchId));
+      if (!batch) { res.status(404).json({ error: "That term opening was not found." }); return; }
+      if (batch.undoneAt) { res.status(409).json({ error: "It was already undone." }); return; }
+      if (batch.pruned) { res.status(409).json({ error: "The undo time is over: the old term was already deleted." }); return; }
+      const results = await undoBatch(batch);
+      batch.undoneAt = new Date().toISOString();
+      const calendar = await getCalendar();
+      if (batch.prevCalendar) calendar[batch.termKey] = batch.prevCalendar; else delete calendar[batch.termKey];
+      await supabaseAdminRequest(`/rest/v1/billing_settings?on_conflict=key`, { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ key: "calendar", value: calendar }) });
+      await writeBatches(list);
       res.json({ results });
     } catch (error) { deps.sendError(res, error); }
   });
