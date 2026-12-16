@@ -6,7 +6,7 @@ export type MarksheetHeader = { schoolName: string; address: string; motto: stri
 const PAGE_W = 210, PAGE_H = 297, MARGIN = 12, ROW_H = 8.2, FOOT_Y = 288;
 
 /** The badge as a PNG data URL (jsPDF cannot read every image type), or null when there is none or it cannot be read. */
-async function badgeImage(logoUrl: string | null | undefined): Promise<string | null> {
+export async function badgeImage(logoUrl: string | null | undefined): Promise<string | null> {
   if (!logoUrl) return null;
   try {
     const image = new Image();
@@ -27,9 +27,9 @@ async function badgeImage(logoUrl: string | null | undefined): Promise<string | 
 const safe = (value: string) => value.replace(/[^\w.-]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '');
 export const marksheetFileName = (sheet: Marksheet, termLabel: string) => `${safe(sheet.className)}-${safe(sheet.subject)}-marksheet-${safe(termLabel)}.pdf`;
 
-type Doc = InstanceType<Awaited<typeof import('jspdf')>['jsPDF']>;
+export type Doc = InstanceType<Awaited<typeof import('jspdf')>['jsPDF']>;
 
-function fit(doc: Doc, value: string, width: number) {
+export function fit(doc: Doc, value: string, width: number) {
   let out = value;
   while (out.length > 1 && doc.getTextWidth(out) > width) out = out.slice(0, -1);
   return out === value ? value : `${out.trimEnd()}…`;
