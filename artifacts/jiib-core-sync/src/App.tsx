@@ -320,6 +320,7 @@ function Router() {
         <Route path="/user-management"><AppShell><OperationsRoute page="userManagement" /></AppShell></Route>
         <Route path="/performance"><AppShell><OperationsRoute page="performance" /></AppShell></Route>
         <Route path="/print-marksheets"><AppShell><OperationsRoute page="printMarksheets" /></AppShell></Route>
+        <Route path="/print-marksheets/class-lists"><AppShell><OperationsRoute page="classLists" /></AppShell></Route>
         <Route path="/report-studio"><AppShell><OperationsRoute page="reportStudio" /></AppShell></Route>
         <Route path="/term-management"><AppShell><OperationsRoute page="termManagement" /></AppShell></Route>
         <Route path="/manage-subjects"><AppShell><OperationsRoute page="manageSubjects" /></AppShell></Route>
@@ -716,7 +717,7 @@ function AppShell({ children }: { children: ReactNode }) {
     '/dashboard': 'Overview', '/students': 'Students', '/marks': 'Marks register', '/help': 'Help', '/messages': 'Messages',
     '/settings': 'School settings', '/parent': 'Family view', '/parent-view': 'Family view', '/parent-messages': 'Parent conversations', '/super-admin': 'Portfolio',
     '/promote': 'Promote students', '/marks-tracker': 'Marks tracker', '/user-management': 'User management',
-    '/performance': 'Performance', '/report-studio': 'Report studio', '/print-marksheets': 'Print marksheets',
+    '/performance': 'Performance', '/report-studio': 'Report studio', '/print-marksheets': 'Print marksheets', '/print-marksheets/class-lists': 'Class lists',
     '/term-management': 'Terms', '/billing': 'Billing', '/manage-subjects': 'Manage subjects', '/a-level': 'A-Level', '/a-level-results': 'A-Level results', '/grading-system': 'Grading system',
     '/publish-deadline': 'Publish deadline', '/school-events': 'School events', '/school-settings': 'School settings',
     '/system-settings': 'System settings', '/account-settings': 'Account settings', '/sms': 'SMS', '/you': 'You', '/support': 'Support',
@@ -773,7 +774,7 @@ function AppShell({ children }: { children: ReactNode }) {
             </div>
           </div>
         </header>
-        <main className={`mx-auto w-full max-w-[1440px] p-5 sm:p-8 ${isAdminUser ? 'pb-32 sm:pb-32' : ''}`}>{!isParent && !isSuperAdmin && !location.startsWith('/billing') && <BillingBanner status={billingStatus.data} privileged={!isTeacher} />}{billingStatus.data?.locked && !isSuperAdmin && ['/report-studio', '/print-marksheets'].includes(location) ? <p className="rounded-lg bg-muted p-4 text-sm">Report cards and marksheets cannot be created while the subscription is inactive. <a href="/billing" className="font-semibold text-primary underline">Go to Billing</a> to subscribe.</p> : children}</main>
+        <main className={`mx-auto w-full max-w-[1440px] p-5 sm:p-8 ${isAdminUser ? 'pb-32 sm:pb-32' : ''}`}>{!isParent && !isSuperAdmin && !location.startsWith('/billing') && <BillingBanner status={billingStatus.data} privileged={!isTeacher} />}{billingStatus.data?.locked && !isSuperAdmin && ['/report-studio', '/print-marksheets', '/print-marksheets/class-lists'].includes(location) ? <p className="rounded-lg bg-muted p-4 text-sm">Report cards and marksheets cannot be created while the subscription is inactive. <a href="/billing" className="font-semibold text-primary underline">Go to Billing</a> to subscribe.</p> : children}</main>
         {isAdminUser && <AdminTabBar location={location} hidden={open} userName={userName} logoUrl={school.logoUrl} />}
       </div>
     </div>
