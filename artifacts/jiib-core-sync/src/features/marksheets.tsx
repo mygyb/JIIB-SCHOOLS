@@ -3,11 +3,12 @@
 import { useState } from 'react';
 import { LogoLoader } from '@/components/logo-loader';
 import { useQuery } from '@tanstack/react-query';
-import { Download, FileText, Loader2 } from 'lucide-react';
+import { Download, FileText, Loader2, Users } from 'lucide-react';
 import { getGetSchoolConfigQueryKey, useGetSchoolConfig } from '@workspace/api-client-react';
 import type { School } from '@workspace/api-client-react';
 import { jiibApi } from '@/lib/jiib-api';
 import { getTerms, type SchoolConfig } from '@/lib/school-data';
+import { buildClassListPdf } from '@/lib/class-list-pdf';
 import { buildMarksheetPdf, marksheetFileName, saveBlob, type Marksheet, type MarksheetField } from '@/lib/marksheet-pdf';
 
 type Data = { termKey: string; termLabel: string; year: string; address: string; motto: string; fields: MarksheetField[]; teacherView: boolean; sheets: Marksheet[] };
@@ -31,6 +32,23 @@ export function Marksheets({ school }: { school: School }) {
   const classes = Array.from(new Set(sheets.map((sheet) => sheet.className)));
   const shown = sheets.filter((sheet) => !className || sheet.className === className);
   const teacherView = Boolean(data?.teacherView);
+  let isAdmin = false;
+  try { isAdmin = localStorage.getItem('jiib.role') === 'School administrator'; } catch { /* admin tools stay hidden */ }
+
+  const downloadClassLists = async () => {
+    if (!data) return;
+    setBusy('lists'); setError('');
+    try {
+      const students = await jiibApi<Array<{ name: string; className: string; house: string; parentPhone: string | null }>>(`/api/schools/${encodeURIComponent(school.id)}/students?termKey=${encodeURIComponent(termKey)}`);
+      const names = Array.from(new Set(students.map((student) => student.className))).filter((name) => !className || name === className).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+      const lists = names.map((name) => ({ className: name, learners: students.filter((student) => student.className === name).sort((a, b) => a.name.localeCompare(b.name)).map((student) => ({ name: student.name, house: student.house, parentPhone: student.parentPhone ?? '' })) }));
+      if (!lists.length) throw new Error('There are no learners to list for this term.');
+      const blob = await buildClassListPdf(lists, { schoolName: school.name, address: data.address, motto: data.motto, logoUrl: school.logoUrl, termLabel: data.termLabel, year: data.year });
+      saveBlob(blob, `${className ? `${className.replace(/[^\w]+/g, '-')}-` : ''}class-lists-${(data.termLabel || termKey).replace(/[^\w]+/g, '-')}.pdf`);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not create the class lists.');
+    } finally { setBusy(''); }
+  };
 
   const download = async (list: Marksheet[], label: string, filename: string) => {
     if (!data || !list.length) return;
@@ -55,8 +73,11 @@ export function Marksheets({ school }: { school: School }) {
       {terms.length > 1 && <select aria-label="Term" value={termKey} onChange={(e) => setPicked(e.target.value)} className="h-10 rounded-lg border border-input bg-background px-3 text-sm">{terms.map((t) => <option key={t.key} value={t.key}>{t.label}{t.active ? ' (current)' : ''}</option>)}</select>}
       {classes.length > 1 && <select aria-label="Class" data-testid="select-marksheet-class" value={className} onChange={(e) => setClassName(e.target.value)} className="h-10 rounded-lg border border-input bg-background px-3 text-sm"><option value="">All classes</option>{classes.map((c) => <option key={c} value={c}>{c}</option>)}</select>}
       {data && <span className="text-xs font-semibold text-muted-foreground">Assessments: {data.fields.map((f) => f.name).join(', ')}</span>}
+      {isAdmin && !teacherView && <button type="button" data-testid="button-class-lists" disabled={!data || Boolean(busy)} onClick={() => void downloadClassLists()} className="ml-auto inline-flex h-10 items-center gap-2 rounded-lg border border-input bg-background px-4 text-sm font-semibold hover:bg-muted disabled:opacity-50">
+        {busy === 'lists' ? <Loader2 size={15} className="animate-spin" /> : <Users size={15} />} Class lists (PDF)
+      </button>}
       <button type="button" data-testid="button-download-all" disabled={!shown.length || Boolean(busy)} onClick={() => void download(shown, 'all', `${className ? `${className}-` : ''}marksheets-${term.replace(/[^\w]+/g, '-')}.pdf`)}
-        className="ml-auto inline-flex h-10 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground disabled:opacity-50">
+        className={`${isAdmin && !teacherView ? '' : 'ml-auto '}inline-flex h-10 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground disabled:opacity-50`}>
         {busy === 'all' ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />} Download all ({shown.length})
       </button>
     </div>
