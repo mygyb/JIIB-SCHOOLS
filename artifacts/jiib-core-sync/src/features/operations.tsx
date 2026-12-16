@@ -41,6 +41,7 @@ import { GradingEditor } from '@/features/grading-editor';
 import { ALevelResults } from '@/features/alevel-results';
 import { MarksTracker } from '@/features/marks-tracker';
 import { Marksheets } from '@/features/marksheets';
+import { ClassLists } from '@/features/class-lists';
 import { ALevelSetup } from '@/features/alevel-setup';
 import { aLevelProblem, isALevelClass, isALevelEnabled, type ALevelSubject } from '@/lib/school-data';
 import { assessedSubjectKey, getAssessedSubjects, currentTerm, DEFAULT_ASSESSMENT_FIELDS, entryMaxOf, isPrimarySchool, markTotal, getAssessmentFields, getAssessmentStructure, getTerms, normalizePhone, subjectNames, subjectRecords, type AssessmentFieldId, type SchoolConfig } from '@/lib/school-data';
@@ -54,6 +55,7 @@ type Page =
   | 'accountSettings'
   | 'performance'
   | 'printMarksheets'
+  | 'classLists'
   | 'reportStudio'
   | 'termManagement'
   | 'manageSubjects'
@@ -1301,6 +1303,7 @@ export function OperationsPage({ page, school }: { page: Page; school: School })
     case 'accountSettings': return <AccountSettings school={school} />;
     case 'performance': return <Performance school={school} />;
     case 'printMarksheets': return <Marksheets school={school} />;
+    case 'classLists': return <ClassLists school={school} />;
     case 'reportStudio': return <ReportStudio school={school} />;
     case 'termManagement': return <TermManagement school={school} />;
     case 'manageSubjects': return <ManageSubjects school={school} />;
